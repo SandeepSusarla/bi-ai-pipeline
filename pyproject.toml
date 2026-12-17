@@ -4,7 +4,12 @@ version = "0.1.0"
 description = "End-to-end BI data platform: S3, Snowflake, dlt, dbt, Airflow, Power BI and Claude."
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "pandas>=3.1.2",
+    "psycopg[binary]>=3.3.10",
+    "python-dotenv>=1.2.4",
+    "requests>=2.34.2",
+]
 
 [dependency-groups]
 dev = [
@@ -24,4 +29,7 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Make the repo root importable, so tests can `import ingestion`.
+pythonpath = ["."]
+markers = ["postgres: needs the local PostgreSQL (skipped when it is not reachable)"]
 addopts = "-ra"
