@@ -26,3 +26,28 @@ What I learned in each phase, in my own words, with links.
 ### gitleaks
 - **Concept:** Scans staged changes for patterns that look like credentials (AWS keys, private keys, tokens) and blocks the commit.
 - **Docs:** https://github.com/gitleaks/gitleaks
+
+## 2026-12-17: Phase 1: sources
+
+### Postgres COPY
+- **Concept:** `COPY table FROM STDIN` streams rows into Postgres in one command, much faster than row-by-row INSERTs. psycopg exposes it as `cursor.copy()`.
+- **Compared to what I know:** SQL*Loader direct path in Oracle, or `COPY INTO` in Snowflake.
+- **Docs:** https://www.postgresql.org/docs/16/sql-copy.html · https://www.psycopg.org/psycopg3/docs/basic/copy.html
+
+### INSERT ... ON CONFLICT (upsert)
+- **Concept:** if the insert hits a primary-key conflict, either skip it (`DO NOTHING`) or update the existing row (`DO UPDATE SET col = EXCLUDED.col`). `EXCLUDED` is the row you tried to insert.
+- **Compared to what I know:** a `MERGE ... WHEN MATCHED THEN UPDATE WHEN NOT MATCHED THEN INSERT` in Oracle or Snowflake, keyed on the PK.
+- **Docs:** https://www.postgresql.org/docs/16/sql-insert.html#SQL-ON-CONFLICT
+
+### Idempotent loads
+- **Concept:** running the same load twice leaves the same end state. Here that comes from upserts, a `WHERE ... IS DISTINCT FROM` guard on updates and a random generator seeded with the date.
+- **Compared to what I know:** an Informatica session that can be restarted after a failure without creating duplicates.
+- **Gotcha:** `random.Random(seed)` gives the same picks only if the input list is in the same order, which is why the candidate query has an `ORDER BY`.
+
+### Retries with exponential backoff
+- **Concept:** on a temporary failure (timeout, 429, 5xx), wait 1 s, 2 s, 4 s, ... and try again. 4xx errors other than 429 are not retried, because they won't fix themselves. Always set a `timeout`: `requests` waits forever by default.
+- **Docs:** https://requests.readthedocs.io/en/latest/user/advanced/#timeouts
+
+### pytest fixtures and integration tests
+- **Concept:** a fixture is setup code that a test asks for by name (e.g. `conn`). Our `conn` fixture creates a fresh `shop_test` schema and drops it afterwards. When Postgres is down, the test skips locally and fails in CI (`REQUIRE_POSTGRES=1`).
+- **Docs:** https://docs.pytest.org/en/stable/how-to/fixtures.html

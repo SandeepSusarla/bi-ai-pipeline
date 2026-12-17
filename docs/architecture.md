@@ -9,7 +9,7 @@ See the Mermaid diagram in the [README](../README.md#architecture).
 ## Components
 | Layer | Technology | Purpose | Phase |
 |-------|------------|---------|-------|
-| Sources | Olist CSV, PostgreSQL 16, Frankfurter API | | |
+| Sources | Olist CSV, PostgreSQL 16 (`shop`, replayed daily), Frankfurter API | Simulate a live shop, a daily file feed and a reference-rate API | 1 |
 | Landing | S3 raw zone | | |
 | Load | COPY INTO, dlt | | |
 | Warehouse | Snowflake RAW / ANALYTICS / SHARE | | |
