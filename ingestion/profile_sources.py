@@ -1,0 +1,146 @@
+"""Profile every source and write docs/data-profile.md.
+
+For each source: row count, nulls per column, duplicate keys and date ranges.
+Sources: the 9 Olist CSV files, the 4 tables in the Postgres shop schema, and the
+Frankfurter BRL->USD rates for the Olist period.
+
+    uv run python -m ingestion.profile_sources
+"""
+
+from datetime import date, datetime
+from pathlib import Path
+
+import pandas as pd
+
+from ingestion import config
+from ingestion.frankfurter import FrankfurterClient
+
+OUTPUT = config.ROOT / "docs" / "data-profile.md"
+
+# Business key of each CSV. Geolocation has no key: we check for fully duplicated rows.
+CSV_KEYS = {
+    "olist_orders_dataset.csv": ["order_id"],
+    "olist_customers_dataset.csv": ["customer_id"],
+    "olist_order_items_dataset.csv": ["order_id", "order_item_id"],
+    "olist_order_payments_dataset.csv": ["order_id", "payment_sequential"],
+    "olist_order_reviews_dataset.csv": ["review_id"],
+    "olist_products_dataset.csv": ["product_id"],
+    "olist_sellers_dataset.csv": ["seller_id"],
+    "olist_geolocation_dataset.csv": None,
+    "product_category_name_translation.csv": ["product_category_name"],
+}
+PG_KEYS = {
+    "customers": ["customer_id"],
+    "orders": ["order_id"],
+    "order_items": ["order_id", "order_item_id"],
+    "order_payments": ["order_id", "payment_sequential"],
+}
+# Extra keys worth knowing about, beyond the declared business key.
+EXTRA_KEYS = {
+    "olist_customers_dataset.csv": ["customer_unique_id"],
+    "olist_order_reviews_dataset.csv": ["order_id"],
+    "customers": ["customer_unique_id"],
+}
+FX_START, FX_END = date(2016, 9, 1), date(2018, 10, 31)
+
+
+def is_date_column(name: str) -> bool:
+    return any(part in name for part in ("date", "timestamp", "_at"))
+
+
+def duplicate_keys(df: pd.DataFrame, key: list[str] | None) -> int:
+    """Rows whose key value appears more than once, minus one per key (i.e. the extra rows)."""
+    return int(df.duplicated(subset=key).sum())
+
+
+def profile_frame(name: str, df: pd.DataFrame, key: list[str] | None, extra: list[str]) -> str:
+    lines = [f"### {name}", ""]
+    key_text = ", ".join(key) if key else "(no key: whole row)"
+    lines.append(f"- **Rows:** {len(df):,}  **Columns:** {len(df.columns)}")
+    lines.append(f"- **Duplicate key ({key_text}):** {duplicate_keys(df, key):,}")
+    for col in extra:
+        lines.append(f"- **Repeated `{col}` values (not a key):** {duplicate_keys(df, [col]):,}")
+    lines += [
+        "",
+        "| Column | Nulls | Null % | Distinct | Min | Max |",
+        "|---|---:|---:|---:|---|---|",
+    ]
+    for col in df.columns:
+        series = df[col]
+        nulls = int(series.isna().sum())
+        low = high = ""
+        if is_date_column(col):
+            parsed = pd.to_datetime(series, errors="coerce")
+            if parsed.notna().any():
+                low, high = str(parsed.min()), str(parsed.max())
+        pct = f"{nulls / len(df):.1%}" if len(df) else "-"
+        lines.append(f"| {col} | {nulls:,} | {pct} | {series.nunique():,} | {low} | {high} |")
+    return "\n".join(lines) + "\n"
+
+
+def profile_csvs(olist_dir: Path) -> list[str]:
+    sections = []
+    for file, key in CSV_KEYS.items():
+        df = pd.read_csv(olist_dir / file, dtype=str)
+        sections.append(profile_frame(file, df, key, EXTRA_KEYS.get(file, [])))
+    return sections
+
+
+def profile_postgres() -> list[str]:
+    sections = []
+    with config.connect() as conn:
+        for table, key in PG_KEYS.items():
+            cur = conn.execute(f"SELECT * FROM {table}")  # table names are fixed constants above
+            df = pd.DataFrame(cur.fetchall(), columns=[c.name for c in cur.description])
+            sections.append(profile_frame(f"shop.{table}", df, key, EXTRA_KEYS.get(table, [])))
+        log = conn.execute("SELECT min(replay_date), max(replay_date) FROM replay_log").fetchone()
+    note = (
+        f"Replay state at profiling time: initial load through {log[0]}, "
+        f"replayed through {log[1]}.\n"
+    )
+    return [note, *sections]
+
+
+def profile_fx() -> str:
+    rates = FrankfurterClient().get_rates(FX_START, FX_END)
+    df = pd.DataFrame(rates)
+    calendar_days = (FX_END - FX_START).days + 1
+    return "\n".join(
+        [
+            f"### BRL -> USD, {FX_START} to {FX_END}",
+            "",
+            f"- **Rows:** {len(df):,} (one per ECB business day)",
+            f"- **Calendar days without a rate (weekends, holidays):** {calendar_days - len(df):,}",
+            f"- **Duplicate dates:** {duplicate_keys(df, ['rate_date']):,}",
+            f"- **Date range:** {df.rate_date.min()} to {df.rate_date.max()}",
+            f"- **Rate range:** {df.rate.min():.5f} to {df.rate.max():.5f} USD per BRL",
+            f"- **Null rates:** {int(df.rate.isna().sum())}",
+            "",
+        ]
+    )
+
+
+def main() -> None:
+    parts = [
+        "# Data profile",
+        "",
+        f"Generated by `make profile` (ingestion/profile_sources.py) on "
+        f"{datetime.now():%Y-%m-%d %H:%M}. Do not edit by hand: re-run the script.",
+        "Interpretation of the findings lives in [data-contract.md](data-contract.md).",
+        "",
+        "## Olist CSV files (data/olist/)",
+        "",
+        *profile_csvs(config.OLIST_DIR),
+        "## PostgreSQL shop schema",
+        "",
+        *profile_postgres(),
+        "## Frankfurter exchange rates (API)",
+        "",
+        profile_fx(),
+    ]
+    OUTPUT.write_text("\n".join(parts))
+    print(f"Wrote {OUTPUT.relative_to(config.ROOT)}")
+
+
+if __name__ == "__main__":
+    main()
