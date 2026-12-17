@@ -38,6 +38,8 @@ airflow_settings.yaml
 
 # --- Data files (raw data lives in S3, not git) ---
 data/
+# replay.py output (reviews per day), picked up by the S3 upload later
+landing/
 *.csv
 *.parquet
 
