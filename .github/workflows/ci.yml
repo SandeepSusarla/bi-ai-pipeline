@@ -7,6 +7,32 @@ on:
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
+
+    # Throwaway PostgreSQL for the replay integration tests (schema shop_test).
+    # The password only protects this short-lived CI container, never real data.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: olist
+          POSTGRES_PASSWORD: ci_postgres
+          POSTGRES_DB: olist
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U olist -d olist"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: olist
+      POSTGRES_PASSWORD: ci_postgres
+      POSTGRES_DB: olist
+      REQUIRE_POSTGRES: "1"
+
     steps:
       - uses: actions/checkout@v7
 
