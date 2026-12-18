@@ -1,7 +1,7 @@
-.PHONY: help install up down test lint load-pg reset-pg replay fx profile
+.PHONY: help install up down test lint load-pg reset-pg replay fx profile review-history upload-s3 load-raw tf-plan
 
 help:  ## Show available commands
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
 install:  ## Install Python deps and git hooks
 	uv sync
@@ -35,3 +35,16 @@ fx:  ## Print BRL->USD rates: make fx START=2018-01-01 END=2018-01-31
 
 profile:  ## Profile all sources and write docs/data-profile.md
 	uv run python -m ingestion.profile_sources
+
+review-history:  ## Write the reviews from before CUTOFF to landing/reviews (database untouched)
+	uv run python -m ingestion.load_postgres --review-history-only $(if $(CUTOFF),--cutoff $(CUTOFF))
+
+upload-s3:  ## Upload new and changed files to the S3 raw zone
+	uv run python -m ingestion.upload_s3
+
+load-raw:  ## COPY new S3 files into Snowflake RAW and write LOAD_AUDIT
+	uv run python -m ingestion.load_raw
+
+tf-plan:  ## Show what Terraform would change in AWS (changes nothing)
+	terraform -chdir=infra/aws init -input=false
+	terraform -chdir=infra/aws plan

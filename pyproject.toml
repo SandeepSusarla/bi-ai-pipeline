@@ -5,10 +5,12 @@ description = "End-to-end BI data platform: S3, Snowflake, dlt, dbt, Airflow, Po
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "boto3>=1.45.3",
     "pandas>=3.1.2",
     "psycopg[binary]>=3.3.10",
     "python-dotenv>=1.2.4",
     "requests>=2.34.2",
+    "snowflake-connector-python>=5.4.0",
 ]
 
 [dependency-groups]
