@@ -35,6 +35,8 @@ airflow_settings.yaml
 .terraform/
 *.tfstate
 *.tfstate.*
+*.tfvars
+*.tfplan
 
 # --- Data files (raw data lives in S3, not git) ---
 data/

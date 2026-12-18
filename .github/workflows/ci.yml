@@ -52,3 +52,25 @@ jobs:
 
       - name: Pytest
         run: uv run pytest
+
+  # Checks syntax and types only: no AWS credentials, so nothing can be created here.
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/aws
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: 1.17.3
+
+      - name: Format check
+        run: terraform fmt -check
+
+      - name: Init (providers exactly as locked)
+        run: terraform init -backend=false -input=false -lockfile=readonly
+
+      - name: Validate
+        run: terraform validate

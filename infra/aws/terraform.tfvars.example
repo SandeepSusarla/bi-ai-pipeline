@@ -1,0 +1,5 @@
+# cp terraform.tfvars.example terraform.tfvars, then fill in. terraform.tfvars is gitignored.
+# The last two come from DESCRIBE INTEGRATION S3_RAW_INT (infra/snowflake/05).
+bucket_name            = "bi-ai-pipeline-raw-4c91e7"
+snowflake_iam_user_arn = "arn:aws:iam::123456789012:user/REPLACE_ME"
+snowflake_external_id  = "REPLACE_ME"
