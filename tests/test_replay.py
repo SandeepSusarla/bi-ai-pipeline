@@ -10,7 +10,7 @@ from datetime import date, datetime
 import pandas as pd
 import pytest
 
-from ingestion.load_postgres import initial_load
+from ingestion.load_postgres import initial_load, write_review_history
 from ingestion.olist import (
     OlistData,
     cities_by_state,
@@ -326,3 +326,16 @@ def test_city_move_rerun_changes_nothing(conn, olist):
     move = [CityMove("P1", "campinas", "13010", "SP")]
     assert apply_city_moves(conn, move, datetime(2018, 1, 1, 12)) == 1
     assert apply_city_moves(conn, move, datetime(2018, 1, 1, 12)) == 0
+
+
+def test_review_history_and_daily_files_cover_every_review_once(olist, tmp_path):
+    cutoff = date(2018, 1, 5)
+    target, written = write_review_history(olist, cutoff, tmp_path)
+    assert target.name == "history_before_2018-01-05.csv"
+
+    history = pd.read_csv(target, dtype=str)
+    later = olist.reviews[olist.reviews["_creation_day"] >= cutoff]
+    assert list(history["review_id"]) == ["r1"]
+    assert written == 1
+    assert "_creation_day" not in history.columns
+    assert written + len(later) == len(olist.reviews)

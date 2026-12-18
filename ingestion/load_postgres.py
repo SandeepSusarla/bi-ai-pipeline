@@ -4,11 +4,16 @@ Loads every order placed before --cutoff (default 2018-01-01), as it looked at t
 later events are hidden and the status reflects only what had happened. replay.py then
 releases the following days one at a time.
 
+Reviews are files, not tables, so the ones created before the cutoff go to one history file,
+landing/reviews/history_before_<cutoff>.csv. --review-history-only writes just that file.
+
     uv run python -m ingestion.load_postgres [--cutoff 2018-01-01] [--reset]
+    uv run python -m ingestion.load_postgres --review-history-only [--cutoff 2018-01-01]
 """
 
 import argparse
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import pandas as pd
 import psycopg
@@ -24,6 +29,7 @@ from ingestion.olist import (
     load_olist,
     order_state_as_of,
     orders_placed_before,
+    reviews_created_before,
 )
 
 AUDIT_COLUMNS = ["created_at", "updated_at"]
@@ -85,6 +91,23 @@ def initial_load(conn: psycopg.Connection, data: OlistData, cutoff: date) -> dic
     return {table: len(r) for table, r in rows.items()}
 
 
+def write_review_file(reviews: pd.DataFrame, target: Path) -> None:
+    """Write reviews to `target`, header included even if there are none.
+    Written to a temp file then renamed, so a reader never sees half a file."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".csv.tmp")
+    reviews.to_csv(tmp, index=False)
+    tmp.replace(target)
+
+
+def write_review_history(data: OlistData, cutoff: date, landing_dir: Path) -> tuple[Path, int]:
+    """One file with every review created before `cutoff`; replay writes the later days."""
+    reviews = reviews_created_before(data.reviews, cutoff)
+    target = landing_dir / "reviews" / f"history_before_{cutoff.isoformat()}.csv"
+    write_review_file(reviews, target)
+    return target, len(reviews)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
@@ -97,7 +120,20 @@ def main() -> None:
     )
     parser.add_argument("--schema", default=config.SHOP_SCHEMA)
     parser.add_argument("--reset", action="store_true", help="drop the schema first (deletes data)")
+    parser.add_argument(
+        "--review-history-only",
+        action="store_true",
+        help="write the review history file and leave the database alone",
+    )
     args = parser.parse_args()
+    if args.reset and args.review_history_only:
+        parser.error("--reset and --review-history-only can't be combined")
+
+    if args.review_history_only:
+        data = load_olist(config.OLIST_DIR)
+        target, n = write_review_history(data, args.cutoff, config.LANDING_DIR)
+        print(f"Wrote {n:,} reviews to {target}")
+        return
 
     if args.reset:
         with psycopg.connect(config.postgres_conninfo()) as conn:
@@ -111,6 +147,8 @@ def main() -> None:
     print(f"Loaded schema {args.schema} with orders placed before {args.cutoff}:")
     for table, n in counts.items():
         print(f"  {table:<15} {n:>7,} rows")
+    target, n = write_review_history(data, args.cutoff, config.LANDING_DIR)
+    print(f"Wrote {n:,} reviews to {target}")
 
 
 if __name__ == "__main__":

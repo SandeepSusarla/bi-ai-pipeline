@@ -168,6 +168,10 @@ def reviews_created_on(reviews: pd.DataFrame, day: date) -> pd.DataFrame:
     return reviews[reviews["_creation_day"] == day].drop(columns="_creation_day")
 
 
+def reviews_created_before(reviews: pd.DataFrame, day: date) -> pd.DataFrame:
+    return reviews[reviews["_creation_day"] < day].drop(columns="_creation_day")
+
+
 def cities_by_state(customers: pd.DataFrame) -> dict[str, list[tuple[str, str]]]:
     """Every (city, zip prefix) seen in each state: the pool customers can move to.
     One zip per city (the smallest) keeps the choice simple and deterministic."""

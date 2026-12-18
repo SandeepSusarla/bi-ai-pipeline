@@ -20,7 +20,7 @@ from pathlib import Path
 import psycopg
 
 from ingestion import config, shop_db
-from ingestion.load_postgres import LOAD_ORDER, TABLE_COLUMNS, build_rows
+from ingestion.load_postgres import LOAD_ORDER, TABLE_COLUMNS, build_rows, write_review_file
 from ingestion.olist import (
     ORDER_COLUMNS,
     CityMove,
@@ -124,14 +124,9 @@ def current_addresses(conn: psycopg.Connection, unique_ids: list[str]) -> dict[s
 
 
 def write_reviews(data: OlistData, day: date, landing_dir: Path) -> int:
-    """Write the day's reviews to landing/reviews/<date>.csv (header only if none).
-    Written to a temp file then renamed, so a reader never sees half a file."""
+    """Write the day's reviews to landing/reviews/<date>.csv (header only if none)."""
     reviews = reviews_created_on(data.reviews, day)
-    target = landing_dir / "reviews" / f"{day.isoformat()}.csv"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_suffix(".csv.tmp")
-    reviews.to_csv(tmp, index=False)
-    tmp.replace(target)
+    write_review_file(reviews, landing_dir / "reviews" / f"{day.isoformat()}.csv")
     return len(reviews)
 
 
