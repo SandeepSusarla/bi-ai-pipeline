@@ -51,3 +51,33 @@ What I learned in each phase, in my own words, with links.
 ### pytest fixtures and integration tests
 - **Concept:** a fixture is setup code that a test asks for by name (e.g. `conn`). Our `conn` fixture creates a fresh `shop_test` schema and drops it afterwards. When Postgres is down, the test skips locally and fails in CI (`REQUIRE_POSTGRES=1`).
 - **Docs:** https://docs.pytest.org/en/stable/how-to/fixtures.html
+
+## 2026-12-18: Phase 2: Snowflake and AWS foundations
+
+### Storage integration and AssumeRole
+- **Concept:** Snowflake signs in to AWS by assuming an IAM role and gets temporary credentials. The trust policy says who may use the role; the permission policy says what it may do.
+- **Compared to what I know:** a database link with no stored password, where the remote side names exactly who may connect.
+- **Gotcha:** the external ID stops another Snowflake customer from using our role (the "confused deputy" problem). `CREATE OR REPLACE` on the integration changes it.
+- **Docs:** https://docs.snowflake.com/en/user-guide/data-load-s3-config-storage-integration
+
+### COPY INTO
+- **Concept:** bulk-loads files from a stage and remembers which ones it loaded, so a re-run skips them. `ON_ERROR = SKIP_FILE` rejects a bad file whole.
+- **Compared to what I know:** an Informatica flat-file session. `LOAD_AUDIT` is the session log with its reject counts.
+- **Gotcha:** `INCLUDE_METADATA` requires `ERROR_ON_COLUMN_COUNT_MISMATCH = FALSE`. A cut-off row is still rejected: we tested it.
+- **Docs:** https://docs.snowflake.com/en/sql-reference/sql/copy-into-table
+
+### Future grants
+- **Concept:** `GRANT SELECT ON FUTURE TABLES` applies to tables that don't exist yet, so a table dbt rebuilds stays readable.
+- **Compared to what I know:** in Oracle I would re-run the grants after recreating a table.
+- **Gotcha:** for the same object type, future grants on a schema override those on its database.
+- **Docs:** https://docs.snowflake.com/en/sql-reference/sql/grant-privilege
+
+### Terraform
+- **Concept:** files describe the AWS resources we want, `plan` shows the difference from what exists, and `apply` makes the change. The state file records what Terraform manages.
+- **Compared to what I know:** a deployment script that works out its own ALTER statements and shows them before running.
+- **Docs:** https://developer.hashicorp.com/terraform/intro
+
+### S3 ETags
+- **Concept:** for a file sent in one request with default encryption, the ETag is its MD5, so we can skip unchanged files.
+- **Gotcha:** multipart uploads get a different kind of ETag, which is why the uploader uses `put_object`.
+- **Docs:** https://docs.aws.amazon.com/AmazonS3/latest/API/API_Object.html

@@ -63,13 +63,36 @@ make profile                  # profile every source -> docs/data-profile.md
 make down                     # stop it (data kept in the pgdata volume)
 ```
 
-## Sources (Phase 1)
+## Cloud setup (once)
+
+Also needs a Snowflake account, the AWS CLI with a profile that can manage S3 and the role
+`bi-pipeline-snowflake-s3-read`, Terraform 1.10+, and an RSA key pair. Replace `<PLACEHOLDERS>` in
+Snowsight, never in the repo files.
+
+1. Fill in the Snowflake and AWS lines in `.env`.
+2. In Snowsight, run `infra/snowflake/01` to `05` in order.
+3. `cp infra/aws/terraform.tfvars.example infra/aws/terraform.tfvars` and fill in the two values
+   that script 05 prints.
+4. `make tf-plan`, read it, then `terraform -chdir=infra/aws apply`.
+5. In Snowsight, run `06` (its `LIST` must not return an error) and `07`.
+
+Then load the files. All three commands are safe to re-run:
+
+```bash
+make review-history           # reviews from before the replay (make load-pg also writes them)
+make upload-s3                # new and changed files -> s3://<bucket>/raw/olist/
+make load-raw                 # COPY INTO RAW.OLIST_FILES + RAW.AUDIT.LOAD_AUDIT
+```
+
+Check the result with `infra/snowflake/99_verify.sql`.
+
+## Sources
 
 | Source | Where it lives | How it changes |
 |--------|----------------|----------------|
 | Orders, order items, payments, customers | PostgreSQL schema `shop` | `make replay` releases one day at a time: new orders, status changes, customer moves |
-| Reviews | `landing/reviews/<date>.csv` | one file per replayed day |
-| Products, sellers, geolocation, category translation | `data/olist/*.csv` | static; uploaded to S3 in Phase 2 |
+| Reviews | `landing/reviews/*.csv` → S3 | one history file, then one file per replayed day |
+| Products, sellers, geolocation, category translation | `data/olist/*.csv` → S3 | static |
 | BRL → USD rates | Frankfurter API (`ingestion/frankfurter.py`) | one rate per business day |
 
 Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Profile: [data-profile.md](docs/data-profile.md).
@@ -88,6 +111,10 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 | `make replay DATE=… [TO=…]` | Replay one day or a range into `shop`    |
 | `make fx START=… END=…` | Print BRL→USD rates from Frankfurter         |
 | `make profile` | Write docs/data-profile.md                            |
+| `make review-history` | Write the reviews from before the replay to one file |
+| `make upload-s3` | Upload new and changed files to the S3 raw zone     |
+| `make load-raw` | COPY new files into Snowflake RAW and audit them     |
+| `make tf-plan` | Show what Terraform would change in AWS               |
 
 ## Repository layout
 
@@ -108,7 +135,7 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 
 - [x] Phase 0: project scaffold
 - [x] Phase 1: sources (Postgres `shop`, daily replay, FX client, profiling)
-- [ ] Phase 2: files to S3 to Snowflake RAW
+- [x] Phase 2: files to S3 to Snowflake RAW
 - [ ] Phase 3: Postgres and API ingestion with dlt
 - [ ] Phase 4: dbt models and tests
 - [ ] Phase 5: Airflow orchestration

@@ -38,7 +38,13 @@ Agreements between data producers and consumers. One section per published datas
 - **Person key:** `customer_unique_id` identifies a person. It repeats across `customer_id`s, so SCD2 history is tracked on it.
 
 ## Source: Olist files (products, sellers, reviews, geolocation, category translation)
-- **Location:** `data/olist/*.csv` today; the S3 raw zone from Phase 2. Reviews arrive daily as `landing/reviews/<date>.csv`.
+- **Location:** `s3://<bucket>/raw/olist/<table>/`, uploaded from `data/olist/` and `landing/reviews/`.
+  Reviews arrive as one `history_before_2018-01-01.csv`, then one `<date>.csv` per day.
+- **Loaded into:** `RAW.OLIST_FILES.{PRODUCTS, SELLERS, GEOLOCATION, CATEGORY_TRANSLATION, REVIEWS}`.
+  All source columns are text, plus `_SOURCE_FILE`, `_SOURCE_ROW` and `_LOADED_AT`.
+- **Append-only:** a changed file is loaded again next to its old rows. Consumers must keep the latest load per key.
+- **Required columns:** product_id, seller_id, geolocation_zip_code_prefix, product_category_name (translation),
+  review_id and order_id. A file with one of these empty is rejected whole and recorded in `RAW.AUDIT.LOAD_AUDIT`.
 - **Format:** CSV with a header, comma-separated, `"` quoted. Review comments contain embedded newlines,
   so files must be read with a CSV parser (Snowflake `FIELD_OPTIONALLY_ENCLOSED_BY = '"'`), never line by line.
 
