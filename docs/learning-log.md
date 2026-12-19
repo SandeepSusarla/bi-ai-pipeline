@@ -81,3 +81,34 @@ What I learned in each phase, in my own words, with links.
 - **Concept:** for a file sent in one request with default encryption, the ETag is its MD5, so we can skip unchanged files.
 - **Gotcha:** multipart uploads get a different kind of ETag, which is why the uploader uses `put_object`.
 - **Docs:** https://docs.aws.amazon.com/AmazonS3/latest/API/API_Object.html
+
+## 2026-12-19: Phase 3: ingestion with dlt
+
+### dlt sources, resources and pipelines
+- **Concept:** a resource yields rows for one table, a source groups resources, and a pipeline loads them into a destination in three steps: extract, normalize (work out types, write files) and load.
+- **Compared to what I know:** a source qualifier, a mapping and a target connection in Informatica, with the target table created and altered for you.
+- **Docs:** https://dlthub.com/docs/general-usage/resource
+
+### Incremental state
+- **Concept:** per table, dlt stores the highest `updated_at` loaded. The next run reads `WHERE updated_at >= <that value>` and drops the boundary rows it already has, so a new row with the same timestamp is not missed.
+- **Where:** `~/.dlt/pipelines/<name>/` locally and `_DLT_PIPELINE_STATE` in Snowflake. We delete the local copy on every run and restore from Snowflake.
+- **Compared to what I know:** `$$LastRunDate` in a parameter file. There I updated the file after the session, and the file and the target could disagree. Here the value travels with the data and counts only if the load completed. It is also the highest value *seen*, not the time of the run, so clock differences don't matter.
+- **Gotcha:** after a failed load, dlt's next run only finishes the leftovers and exits without reading new data.
+- **Docs:** https://dlthub.com/docs/general-usage/incremental-loading · https://dlthub.com/docs/general-usage/state
+
+### Merge write disposition
+- **Concept:** dlt loads the batch into a staging table, deletes the target rows with the same keys and inserts the batch.
+- **Compared to what I know:** the result of a `MERGE` or an Update Strategy with "update else insert". It is written as DELETE + INSERT, so whole rows are replaced.
+- **Gotcha:** with only `order_id` as the key of `order_items`, orders with several items would lose rows. The key must be the real one.
+- **Docs:** https://dlthub.com/docs/general-usage/merge-loading
+
+### Columns and tables dlt adds
+- `_DLT_LOAD_ID` (which load wrote the row) and `_DLT_ID` (unique row id) on every table.
+- `_DLT_LOADS` (one row per completed load), `_DLT_PIPELINE_STATE` (the cursors) and `_DLT_VERSION` (schema history).
+- **Compared to what I know:** `_DLT_LOAD_ID` is a batch or workflow run ID column; `_DLT_LOADS` is like the repository's session run table.
+- **Docs:** https://dlthub.com/docs/general-usage/destination-tables
+
+### Testing a pipeline with fakes
+- **Concept:** the tests run the real dlt engine, but a SQLite file plays Postgres and a DuckDB file plays Snowflake, so CI needs no account.
+- **Gotcha:** this proves our logic, not Snowflake's SQL or permissions. Those were checked with a real load.
+- **Docs:** https://dlthub.com/docs/dlt-ecosystem/destinations/duckdb

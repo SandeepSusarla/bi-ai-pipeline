@@ -21,7 +21,7 @@ Agreements between data producers and consumers. One section per published datas
 ## Source: PostgreSQL `shop` schema (Olist orders, replayed daily)
 - **Owner:** ingestion (`ingestion/load_postgres.py`, `ingestion/replay.py`)
 - **Location:** local PostgreSQL 16, database `olist`, schema `shop`
-- **Consumers:** dlt pipeline into Snowflake RAW (Phase 3)
+- **Consumers:** `ingestion/load_shop.py` (dlt) into `RAW.SHOP`
 - **Refresh:** one simulated business day per `make replay DATE=…`; see [decision 0002](decisions/0002-replay-simulated-oltp.md)
 - **Change detection:** every table has `created_at` and `updated_at` (simulated business time).
   Rows are updated in place and never deleted.
@@ -34,6 +34,9 @@ Agreements between data producers and consumers. One section per published datas
 | order_payments | order_id, payment_sequential | one row per payment of an order | no |
 | replay_log | replay_date | one row per replayed day (audit) | yes on a re-run |
 
+- **Loaded into:** `RAW.SHOP.{CUSTOMERS, ORDERS, ORDER_ITEMS, ORDER_PAYMENTS}`: the latest version of each row, with
+  the Postgres types, plus `_DLT_LOAD_ID` and `_DLT_ID`.
+- **Rule for producers:** every change must raise `updated_at`, or the load will not see it.
 - **PII:** `customer_zip_code_prefix`, `customer_city` and `customer_state` are quasi-identifiers. They will be generalised in the SHARE product.
 - **Person key:** `customer_unique_id` identifies a person. It repeats across `customer_id`s, so SCD2 history is tracked on it.
 
@@ -51,6 +54,8 @@ Agreements between data producers and consumers. One section per published datas
 ## Source: Frankfurter API (BRL → USD)
 - **Location:** https://api.frankfurter.dev/v1, `ingestion/frankfurter.py`
 - **Grain:** one rate per ECB business day. No rows for weekends or holidays, which are forward-filled in dbt.
+- **Loaded into:** `RAW.FX.DAILY_RATES`, 2016-09-02 to 2018-10-17: `RATE_DATE`, `BASE`, `QUOTE`, `RATE NUMBER(18,8)`,
+  plus `_DLT_LOAD_ID` and `_DLT_ID`. 1 BRL = `RATE` USD.
 
 ## Known data quality issues (from [data-profile.md](data-profile.md))
 | Source | Issue | How we handle it |

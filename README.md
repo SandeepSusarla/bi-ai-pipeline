@@ -74,7 +74,7 @@ Snowsight, never in the repo files.
 3. `cp infra/aws/terraform.tfvars.example infra/aws/terraform.tfvars` and fill in the two values
    that script 05 prints.
 4. `make tf-plan`, read it, then `terraform -chdir=infra/aws apply`.
-5. In Snowsight, run `06` (its `LIST` must not return an error) and `07`.
+5. In Snowsight, run `06` (its `LIST` must not return an error), `07` and `08`.
 
 Then load the files. All three commands are safe to re-run:
 
@@ -84,7 +84,17 @@ make upload-s3                # new and changed files -> s3://<bucket>/raw/olist
 make load-raw                 # COPY INTO RAW.OLIST_FILES + RAW.AUDIT.LOAD_AUDIT
 ```
 
-Check the result with `infra/snowflake/99_verify.sql`.
+Then load the shop tables and the exchange rates with dlt. Postgres must be running (`make up`):
+
+```bash
+make load-shop                # new and changed rows -> RAW.SHOP
+make load-fx                  # new dates -> RAW.FX
+make replay DATE=2018-01-08   # release the next day (one after your last replayed day)...
+make load-shop                # ...and only that day's rows are loaded
+```
+
+Every dlt run is recorded in `RAW.AUDIT.PIPELINE_RUNS`. Check the results with
+`infra/snowflake/99_verify.sql`.
 
 ## Sources
 
@@ -114,13 +124,15 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 | `make review-history` | Write the reviews from before the replay to one file |
 | `make upload-s3` | Upload new and changed files to the S3 raw zone     |
 | `make load-raw` | COPY new files into Snowflake RAW and audit them     |
+| `make load-shop` | Load new and changed shop rows into RAW.SHOP (`FULL=1` drops and reloads) |
+| `make load-fx` | Load new BRL→USD rates into RAW.FX (`END=` to stop earlier) |
 | `make tf-plan` | Show what Terraform would change in AWS               |
 
 ## Repository layout
 
 | Folder              | Purpose                                         |
 |---------------------|-------------------------------------------------|
-| `ingestion/`        | Source loader, daily replay, FX client, profiler; dlt pipelines later |
+| `ingestion/`        | Source loader, daily replay, FX client, profiler, S3 and COPY load, dlt pipelines |
 | `infra/snowflake/`  | Databases, roles, warehouses, stages (SQL)      |
 | `infra/aws/`        | S3 bucket, IAM role for the storage integration |
 | `dbt/`              | dbt project: staging, intermediate, marts       |
@@ -136,7 +148,7 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 - [x] Phase 0: project scaffold
 - [x] Phase 1: sources (Postgres `shop`, daily replay, FX client, profiling)
 - [x] Phase 2: files to S3 to Snowflake RAW
-- [ ] Phase 3: Postgres and API ingestion with dlt
+- [x] Phase 3: Postgres and API ingestion with dlt
 - [ ] Phase 4: dbt models and tests
 - [ ] Phase 5: Airflow orchestration
 - [ ] Phase 6: SHARE partner product

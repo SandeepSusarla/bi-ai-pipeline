@@ -27,6 +27,16 @@ How to operate and recover the platform.
 | Change AWS | edit `infra/aws/`, `make tf-plan`, then `terraform -chdir=infra/aws apply` |
 | Rotate the service user's key | run the `ALTER USER` in `infra/snowflake/04` with the new public key |
 
+## Loading Postgres and exchange rates with dlt
+| Task | How |
+|------|-----|
+| Load changed shop rows | `make load-shop` |
+| Load new exchange rates | `make load-fx` (or `make load-fx END=2018-06-30`) |
+| How did the runs go? | `SELECT * FROM RAW.AUDIT.PIPELINE_RUNS ORDER BY STARTED_AT DESC LIMIT 20;` |
+| Which load wrote a row? | join its `_DLT_LOAD_ID` to `LOAD_ID` in `RAW.SHOP._DLT_LOADS` |
+| Reload the shop from scratch | `make load-shop FULL=1` (drops the RAW.SHOP tables and the cursor first) |
+| Clear dlt's old staged files | as LOADER: `REMOVE @RAW.SHOP_STAGING.%ORDERS;` and the same for the other tables |
+
 ## Scheduled jobs
 <!-- DAG name | schedule | what it does | owner -->
 
@@ -86,6 +96,19 @@ How to operate and recover the platform.
 - **Likely cause:** the resource monitor reached 90% of 30 credits.
 - **Fix:** find the cause in `SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY` first. Then wait for the next
   month, or raise the quota as ACCOUNTADMIN.
+
+### `make load-shop` loads 0 rows after `make reset-pg`
+- **Likely cause:** the saved cursor is later than anything in the reset database.
+- **Fix:** `make load-shop FULL=1`.
+
+### A run in `PIPELINE_RUNS` is FAILED, or stays RUNNING
+- **Likely cause:** `ERROR_MESSAGE` says why it failed. RUNNING long after the start means the process was killed.
+- **Fix:** solve the cause and run the same command again. It starts from the last completed load, and
+  the merge prevents duplicates.
+
+### dlt fails with `Insufficient privileges to operate on database 'RAW'`
+- **Likely cause:** a schema is missing, so dlt tried to create it. LOADER may not.
+- **Fix:** run `infra/snowflake/08_pipeline_runs.sql` in Snowsight.
 
 ## Backfills and reruns
 - **Reload a raw table from scratch:** `TRUNCATE TABLE` as LOADER, then `make load-raw`. TRUNCATE also
