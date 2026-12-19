@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "boto3>=1.45.3",
+    "dlt[snowflake,sql-database]>=1.33.0",
     "pandas>=3.1.2",
     "psycopg[binary]>=3.3.10",
     "python-dotenv>=1.2.4",
@@ -15,6 +16,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "duckdb>=2.0.1",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "ruff>=0.17.8",

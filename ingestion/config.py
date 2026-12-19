@@ -10,6 +10,8 @@ from psycopg.conninfo import make_conninfo
 
 ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(ROOT / ".env")
+# dlt reads its settings from environment variables. This one stops its anonymous usage reports.
+os.environ.setdefault("RUNTIME__DLTHUB_TELEMETRY", "false")
 
 OLIST_DIR = Path(os.getenv("OLIST_DIR", ROOT / "data" / "olist"))
 LANDING_DIR = Path(os.getenv("LANDING_DIR", ROOT / "landing"))
@@ -41,6 +43,30 @@ def snowflake_params() -> dict[str, str | bool]:
     if passphrase:
         params["private_key_file_pwd"] = passphrase
     return params
+
+
+def dlt_snowflake():
+    """The dlt destination for database RAW, built from the same settings as snowflake_params().
+
+    The credentials stay in memory, so there is no .dlt/secrets.toml to protect.
+    """
+    import dlt  # imported here because it is slow, and most scripts don't need it
+
+    params = snowflake_params()
+    return dlt.destinations.snowflake(
+        credentials={
+            "database": "RAW",
+            "host": params["account"],  # dlt calls the account identifier "host"
+            "username": params["user"],
+            "role": params["role"],
+            "warehouse": params["warehouse"],
+            "authenticator": params["authenticator"],
+            "private_key_path": params["private_key_file"],
+            "private_key_passphrase": params.get("private_key_file_pwd"),
+        },
+        # Where merge batches wait. Without a %s, every pipeline shares this one schema.
+        staging_dataset_name_layout="shop_staging",
+    )
 
 
 def postgres_conninfo() -> str:

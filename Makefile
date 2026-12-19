@@ -1,4 +1,4 @@
-.PHONY: help install up down test lint load-pg reset-pg replay fx profile review-history upload-s3 load-raw tf-plan
+.PHONY: help install up down test lint load-pg reset-pg replay fx profile review-history upload-s3 load-raw load-shop load-fx tf-plan
 
 help:  ## Show available commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -44,6 +44,12 @@ upload-s3:  ## Upload new and changed files to the S3 raw zone
 
 load-raw:  ## COPY new S3 files into Snowflake RAW and write LOAD_AUDIT
 	uv run python -m ingestion.load_raw
+
+load-shop:  ## Load changed shop rows into Snowflake RAW.SHOP (FULL=1 drops and reloads)
+	uv run python -m ingestion.load_shop $(if $(FULL),--full)
+
+load-fx:  ## Load new BRL->USD rates into Snowflake RAW.FX (END=YYYY-MM-DD to stop earlier)
+	uv run python -m ingestion.load_fx $(if $(END),--end $(END))
 
 tf-plan:  ## Show what Terraform would change in AWS (changes nothing)
 	terraform -chdir=infra/aws init -input=false
