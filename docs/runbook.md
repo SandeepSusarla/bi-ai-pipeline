@@ -37,6 +37,20 @@ How to operate and recover the platform.
 | Reload the shop from scratch | `make load-shop FULL=1` (drops the RAW.SHOP tables and the cursor first) |
 | Clear dlt's old staged files | as LOADER: `REMOVE @RAW.SHOP_STAGING.%ORDERS;` and the same for the other tables |
 
+## Transforming with dbt
+| Task | How |
+|------|-----|
+| Build and test everything | `make dbt-build` (staging, snapshot, marts, all tests) |
+| Build one model and what depends on it | `make dbt-build SELECT=fct_orders+` |
+| Rebuild the incremental facts from scratch | `make dbt-build FULL=1` (also after deletes or a change of `lookback_days`) |
+| Record new customer address versions only | `make dbt-snapshot` |
+| Was RAW loaded recently? | `make dbt-freshness` (warn after 26 h, error after 50 h) |
+| Browse models, columns and lineage | `make dbt-docs`, then open http://localhost:8080 |
+| Check the project without Snowflake | `make dbt-parse && make dbt-lint` (what CI runs) |
+| See the SQL dbt ran | `dbt/target/run/` (DDL and MERGEs), `dbt/target/compiled/` (SELECTs), `dbt/logs/dbt.log` |
+| Look at a failed test's rows | copy the SQL from `dbt/target/compiled/.../<test>.sql` into Snowsight |
+| Order of a daily run | `make load-shop`, `make load-fx`, `make upload-s3 && make load-raw`, then `make dbt-build` |
+
 ## Scheduled jobs
 <!-- DAG name | schedule | what it does | owner -->
 
@@ -110,7 +124,33 @@ How to operate and recover the platform.
 - **Likely cause:** a schema is missing, so dlt tried to create it. LOADER may not.
 - **Fix:** run `infra/snowflake/08_pipeline_runs.sql` in Snowsight.
 
+### `dbt build` fails with `Object 'ANALYTICS.SNAPSHOTS' does not exist` or `Insufficient privileges` on SNAPSHOTS
+- **Likely cause:** script 09 has not been run, so the snapshot schema is missing. TRANSFORMER may not create schemas.
+- **Fix:** run `infra/snowflake/09_dbt_snapshots.sql` in Snowsight.
+
+### `make dbt-freshness` reports `ERROR STALE`
+- **Likely cause:** no load in the last 50 hours. Freshness reads load time (`_dlt_load_id`, `_LOADED_AT`), not business dates.
+- **Fix:** run the loads (`make load-shop`, `make load-fx`, `make load-raw`). `max_loaded_at` per source is in `dbt/target/sources.json`.
+
+### A MERGE fails with `Duplicate row detected during DML action`
+- **Likely cause:** the incremental SELECT returned the same unique key twice, for example a join that fans out.
+- **Fix:** find the key with the model's compiled SQL and a `GROUP BY <key> HAVING COUNT(*) > 1`; fix the join. `make dbt-build SELECT=<model> FULL=1` afterwards.
+
+### A fact misses changes, or shows a stale status
+- **Likely cause:** a row arrived with an `updated_at` more than `lookback_days` (3) older than the newest row in the fact, or a row was deleted in the source.
+- **Fix:** `make dbt-build FULL=1`. For a permanent change, raise `lookback_days` in `dbt/dbt_project.yml`.
+
+### `argument 1 to function GENERATOR needs to be constant`
+- **Likely cause:** `ROWCOUNT` was given an expression. Snowflake accepts only a literal number.
+- **Fix:** keep the literal in `dbt/macros/calendar_days.sql` and filter with WHERE.
+
+### `dbt: No such option '--project-dir'`
+- **Likely cause:** the flag came before the command. It must follow it: `dbt build --project-dir dbt`.
+
 ## Backfills and reruns
+- **Rebuild the marts:** `make dbt-build FULL=1`. Safe at any time; it never touches the snapshot.
+- **Never drop `ANALYTICS.SNAPSHOTS.SNAP_CUSTOMERS`:** RAW.SHOP has only current addresses, so history
+  can't be rebuilt. Within 7 days of a mistake, `UNDROP TABLE` or Time Travel can restore it.
 - **Reload a raw table from scratch:** `TRUNCATE TABLE` as LOADER, then `make load-raw`. TRUNCATE also
   clears COPY's memory of loaded files; `DELETE` does not.
 - **Files older than 64 days:** COPY's load history has expired, so it may skip them. Set

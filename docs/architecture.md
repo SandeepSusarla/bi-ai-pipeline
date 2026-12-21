@@ -14,7 +14,7 @@ See the Mermaid diagram in the [README](../README.md#architecture).
 | Load (files) | COPY INTO (`ingestion/load_raw.py`) | Load new files once, audit each one | 2 |
 | Load (Postgres, API) | dlt (`ingestion/load_shop.py`, `ingestion/load_fx.py`) | Merge changed rows and new dates, log each run | 3 |
 | Warehouse | Snowflake RAW / ANALYTICS / SHARE | Storage and compute, one role per job | 2 |
-| Transform | dbt Core | | |
+| Transform | dbt Core 1.12 + dbt-snowflake (`dbt/`) | Staging, SCD2 snapshot, star schema with incremental facts, tests and docs | 4 |
 | Orchestration | Airflow (Astro) + Cosmos | | |
 | Consumption | Power BI, Streamlit + Claude | | |
 | Operations | Triage agent | | |
@@ -23,11 +23,28 @@ See the Mermaid diagram in the [README](../README.md#architecture).
 | Database | Schemas | Owner role | Readers |
 |----------|---------|------------|---------|
 | RAW | OLIST_FILES, SHOP, FX, SHOP_STAGING (dlt's merge batches), AUDIT | LOADER | TRANSFORMER |
-| ANALYTICS | STAGING, INTERMEDIATE, MARTS | TRANSFORMER | REPORTER (MARTS only) |
+| ANALYTICS | STAGING, INTERMEDIATE, MARTS, SNAPSHOTS (history, not rebuildable) | TRANSFORMER | REPORTER (MARTS only) |
 | SHARE | PARTNER | TRANSFORMER | PARTNER_READER |
 
 ## Data flow
-<!-- Step-by-step path of one record from source to dashboard. -->
+One order item, from source to dashboard:
+1. `make replay` inserts it into Postgres `shop.order_items`; later replays change its order's status.
+2. dlt merges it into `RAW.SHOP.ORDER_ITEMS` (cursor on `updated_at`).
+3. dbt: `STAGING.stg_shop__order_items` renames it (view), `MARTS.fct_order_items` MERGEs it with its order's
+   status, the customer version at purchase (`customer_sk`, via `int_customer_id_map` and `dim_customers`) and
+   the BRL→USD rate of the purchase day (`int_fx_rates_daily`, forward-filled with ASOF JOIN).
+4. Tests check its key, its relationships to the dimensions and its amounts before anything downstream runs.
+5. Power BI and the ask-data app read `MARTS` as REPORTER.
+
+## dbt layers
+| Layer | Schema | Materialization | Models |
+|-------|--------|-----------------|--------|
+| Staging | STAGING | view | `stg_shop__*`, `stg_olist__*`, `stg_fx__daily_rates`: names, types, latest load per key |
+| Intermediate | INTERMEDIATE | view | `int_customer_id_map`, `int_customers__current_address`, `int_fx_rates_daily`, `int_order_reviews__latest` |
+| Snapshot | SNAPSHOTS | snapshot (non-transient) | `snap_customers`: SCD2 address history |
+| Marts | MARTS | table / incremental | `dim_customers` (SCD2), `dim_products`, `dim_sellers`, `dim_date`, `fct_order_items`, `fct_orders`, `fct_payments` |
+
+Patterns and their compiled SQL: [dbt-patterns.md](dbt-patterns.md). Why: [decision 0005](decisions/0005-dbt-modeling.md).
 
 ## Security
 - **Snowflake sign-in:** `PIPELINE_SVC` is a service user with a key pair and no password. It holds
@@ -38,6 +55,8 @@ See the Mermaid diagram in the [README](../README.md#architecture).
 - **S3:** all public access is blocked, and versioning keeps overwritten files for 30 days.
 - **dlt:** gets the same key pair settings in memory from `ingestion/config.py`. Its Postgres session is
   read-only, and its usage telemetry is off.
+- **dbt:** `dbt/profiles.yml` holds only `env_var()` lookups; make passes `.env` with `uv run --env-file`.
+  It always builds as TRANSFORMER, which reads RAW and owns the ANALYTICS schemas.
 - **Secrets:** `.env` and `terraform.tfvars` are gitignored, and gitleaks checks every commit.
 
 <!-- Phase 6: de-identification. -->
@@ -47,3 +66,5 @@ See the Mermaid diagram in the [README](../README.md#architecture).
 - An account resource monitor with 30 credits a month: notify at 50%, suspend at 90%. It covers
   warehouses only, not serverless features.
 - Lifecycle rules delete old S3 file versions after 30 days.
+- dbt: views for staging and intermediate, transient tables for marts, incremental MERGEs for the facts
+  (a daily run reads 3 days, not the whole history). A full build takes about 30 seconds on XSMALL.

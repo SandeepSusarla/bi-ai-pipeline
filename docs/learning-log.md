@@ -112,3 +112,47 @@ What I learned in each phase, in my own words, with links.
 - **Concept:** the tests run the real dlt engine, but a SQLite file plays Postgres and a DuckDB file plays Snowflake, so CI needs no account.
 - **Gotcha:** this proves our logic, not Snowflake's SQL or permissions. Those were checked with a real load.
 - **Docs:** https://dlthub.com/docs/dlt-ecosystem/destinations/duckdb
+
+## 2026-12-21: Phase 4: dbt
+
+Compiled SQL for every pattern, next to the hand-written version: [dbt-patterns.md](dbt-patterns.md).
+
+### source() and ref()
+- **Concept:** `{{ source('shop', 'orders') }}` names a table dbt didn't build (declared in a sources YAML); `{{ ref('stg_shop__orders') }}` names a model. Both compile to the full `DATABASE.SCHEMA.TABLE`, and dbt reads them to work out the build order (the DAG).
+- **Compared to what I know:** the links between sessions in an Informatica workflow, except dbt derives them from the SQL instead of me drawing them.
+- **Gotcha:** never hard-code `ANALYTICS.STAGING.x` in a model. dbt then can't see the dependency and may build it in the wrong order.
+- **Docs:** https://docs.getdbt.com/reference/dbt-jinja-functions/ref · https://docs.getdbt.com/docs/build/sources
+
+### Materializations
+- **Concept:** how a model's SELECT is stored. `view` = `CREATE OR REPLACE VIEW`; `table` = `CREATE OR REPLACE TRANSIENT TABLE ... AS`; `incremental` = build once, then `MERGE` only the new rows; `ephemeral` = inlined as a CTE, never stored. We use views for staging and intermediate, tables for dims, incremental for facts.
+- **Compared to what I know:** view vs. truncate-and-load vs. a delta mapping with a MERGE, chosen with one config line instead of a separate mapping each.
+- **Gotcha:** dbt-snowflake makes tables **transient** by default (no Fail-safe). That's fine for anything rebuildable; we switched it off for the snapshot.
+- **Docs:** https://docs.getdbt.com/docs/build/materializations · https://docs.getdbt.com/reference/resource-configs/snowflake-configs
+
+### Incremental models
+- **Concept:** `is_incremental()` is true when the table exists and `--full-refresh` isn't set. Inside it, `{{ this }}` is the model's own table, so the watermark is `MAX(updated_at)` read from the target. dbt stages the SELECT in a temporary view and MERGEs it on `unique_key`.
+- **Compared to what I know:** the `$$LastRunDate` delta mapping plus a MERGE, but the watermark lives in the data, so a failed run can't advance it.
+- **Gotchas:** (1) the source of a MERGE must have one row per key, or you get "Duplicate row detected". (2) A row that carries attributes of another table (an item carrying its order's status) must take the later of the two `updated_at`s. (3) Never mix two clocks in one `MAX`.
+- **Docs:** https://docs.getdbt.com/docs/build/incremental-models
+
+### Snapshots (SCD Type 2)
+- **Concept:** a snapshot compares a query with the stored current versions, closes the changed ones (`dbt_valid_to`) and inserts new versions, all in one MERGE keyed on `dbt_scd_id`. `strategy: timestamp` detects change with one column; `check` compares a list of columns.
+- **Compared to what I know:** the Informatica SCD2 wizard (Lookup, Router, two Update Strategies), or an UPDATE-then-INSERT PL/SQL procedure.
+- **Gotcha:** snapshot history can't be rebuilt. It gets its own schema, Fail-safe, and must run after every load, or two moves between runs collapse into one.
+- **Docs:** https://docs.getdbt.com/docs/build/snapshots
+
+### Tests: generic, singular, unit
+- **Concept:** a **generic** test (`unique`, `not_null`, `relationships`, `accepted_values`, or dbt_utils ones) is declared in YAML and compiles to a SELECT of the failing rows: zero rows = pass. A **singular** test is a SELECT you write in `tests/`. A **unit** test feeds a model hand-made input rows and compares its output with expected rows, so it checks logic, not data.
+- **Compared to what I know:** the duplicate and orphan reconciliation queries I ran after loads, now run on every build. Snowflake doesn't enforce PK or FK constraints; these tests do.
+- **Gotcha:** `severity: warn` reports without failing (our 551 orders without items). `dbt build` skips everything downstream of a failed test, which is what we want.
+- **Docs:** https://docs.getdbt.com/docs/build/data-tests · https://docs.getdbt.com/docs/build/unit-tests
+
+### Source freshness
+- **Concept:** `dbt source freshness` runs `MAX(loaded_at_field)` per source and compares it with now, against `warn_after` / `error_after`.
+- **Gotcha:** measure **load** time, not business time. Our business dates end in 2018, so a freshness check on them would always fail. `_dlt_load_id` is Unix seconds as text: `TO_TIMESTAMP_LTZ(SPLIT_PART(_dlt_load_id, '.', 1)::NUMBER)`.
+- **Docs:** https://docs.getdbt.com/reference/resource-properties/freshness
+
+### Custom schema names, persist_docs, exposures
+- **generate_schema_name:** dbt names schemas `<target>_<custom>` by default; our override uses the custom name exactly. https://docs.getdbt.com/docs/build/custom-schemas
+- **persist_docs:** writes YAML descriptions into Snowflake `COMMENT`s, which Power BI and the ask-data app can read. https://docs.getdbt.com/reference/resource-configs/persist_docs
+- **Exposures:** record who uses which models; `dbt ls --select +exposure:power_bi_sales` lists all a dashboard depends on. https://docs.getdbt.com/docs/build/exposures

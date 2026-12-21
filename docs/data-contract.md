@@ -57,6 +57,36 @@ Agreements between data producers and consumers. One section per published datas
 - **Loaded into:** `RAW.FX.DAILY_RATES`, 2016-09-02 to 2018-10-17: `RATE_DATE`, `BASE`, `QUOTE`, `RATE NUMBER(18,8)`,
   plus `_DLT_LOAD_ID` and `_DLT_ID`. 1 BRL = `RATE` USD.
 
+## Published: ANALYTICS.MARTS (star schema)
+- **Owner:** dbt project `dbt/` (role TRANSFORMER)
+- **Consumers:** Power BI (exposure `power_bi_sales`), ask-data app (exposure `ask_data_app`), both as REPORTER
+- **Refresh:** after every load, `make dbt-build` (Phase 5: Airflow). Facts are incremental; dimensions are rebuilt.
+- **Column descriptions:** in `dbt/models/marts/_marts__models.yml`, also written to Snowflake `COMMENT`s.
+- **Currency:** amounts end in `_brl` or `_usd`. USD uses the latest ECB rate on or before the purchase date.
+
+| Table | Grain / primary key | Main joins |
+|-------|---------------------|------------|
+| fct_order_items | one row per item: (order_id, order_item_id) | product_id, seller_id, customer_sk, purchase_date |
+| fct_orders | one row per order: order_id | customer_sk, purchase_date |
+| fct_payments | one row per payment: (order_id, payment_sequential) | order_id, customer_sk, purchase_date |
+| dim_customers | one row per address version: customer_sk; person = customer_unique_id | SCD2: `valid_from <= t < valid_to`, `is_current` |
+| dim_products | product_id | |
+| dim_sellers | seller_id | |
+| dim_date | date_day, 2016-01-01 to 2020-12-31 | |
+
+- **Rules consumers can rely on (dbt tests):** unique and not-null keys; every fact key exists in its dimension;
+  order_status is one of 8 values; review_score is 1 to 5; prices and payments are not negative; one current
+  version per person.
+- **Rules to know:**
+  - Payment amounts are only in fct_payments and as an order total in fct_orders. Never sum payments over items.
+  - An order with several reviews shows the latest one (`review_count` says how many).
+  - A customer is a person (`customer_unique_id`), not a `customer_id`. `customer_sk` is their address at purchase.
+  - Address history starts on 2026-12-21; each person's first version is stretched back to 1900.
+  - Rows deleted in the source stay in the facts until a full refresh.
+- **Known warnings (not failures):** about 775 orders have no items; 1 order has no payment.
+- **PII:** city, state, zip prefix and coordinates are quasi-identifiers; they will be generalised in SHARE (Phase 6).
+- **Change policy:** a renamed or removed column is a breaking change: record it in a decision and update both exposures first.
+
 ## Known data quality issues (from [data-profile.md](data-profile.md))
 | Source | Issue | How we handle it |
 |--------|-------|------------------|

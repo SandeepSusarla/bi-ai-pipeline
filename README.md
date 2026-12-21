@@ -74,7 +74,7 @@ Snowsight, never in the repo files.
 3. `cp infra/aws/terraform.tfvars.example infra/aws/terraform.tfvars` and fill in the two values
    that script 05 prints.
 4. `make tf-plan`, read it, then `terraform -chdir=infra/aws apply`.
-5. In Snowsight, run `06` (its `LIST` must not return an error), `07` and `08`.
+5. In Snowsight, run `06` (its `LIST` must not return an error), `07`, `08` and `09`.
 
 Then load the files. All three commands are safe to re-run:
 
@@ -95,6 +95,16 @@ make load-shop                # ...and only that day's rows are loaded
 
 Every dlt run is recorded in `RAW.AUDIT.PIPELINE_RUNS`. Check the results with
 `infra/snowflake/99_verify.sql`.
+
+Then build the models with dbt (as TRANSFORMER, into `ANALYTICS`):
+
+```bash
+make dbt-build                # staging -> snapshot -> marts, with every test (~30 s on XSMALL)
+make dbt-freshness            # when was RAW last loaded?
+make dbt-docs                 # docs site and lineage on http://localhost:8080
+```
+
+How the models work, with the SQL they compile to: [docs/dbt-patterns.md](docs/dbt-patterns.md).
 
 ## Sources
 
@@ -127,6 +137,11 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 | `make load-shop` | Load new and changed shop rows into RAW.SHOP (`FULL=1` drops and reloads) |
 | `make load-fx` | Load new BRL→USD rates into RAW.FX (`END=` to stop earlier) |
 | `make tf-plan` | Show what Terraform would change in AWS               |
+| `make dbt-build` | Build and test all dbt models (`SELECT=`, `FULL=1`)  |
+| `make dbt-snapshot` | Record new customer address versions           |
+| `make dbt-freshness` | Check when RAW was last loaded                 |
+| `make dbt-docs` | Generate and serve the dbt docs site                |
+| `make dbt-parse` / `make dbt-lint` | Check dbt without Snowflake (as CI does) |
 
 ## Repository layout
 
@@ -135,7 +150,7 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 | `ingestion/`        | Source loader, daily replay, FX client, profiler, S3 and COPY load, dlt pipelines |
 | `infra/snowflake/`  | Databases, roles, warehouses, stages (SQL)      |
 | `infra/aws/`        | S3 bucket, IAM role for the storage integration |
-| `dbt/`              | dbt project: staging, intermediate, marts       |
+| `dbt/`              | dbt project: sources, staging, intermediate, snapshot, marts, tests, exposures |
 | `airflow/`          | Astro project, DAGs, Cosmos                     |
 | `apps/ask_data/`    | Streamlit app answering questions with Claude   |
 | `agents/triage/`    | Agent that explains pipeline failures           |
@@ -149,7 +164,7 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 - [x] Phase 1: sources (Postgres `shop`, daily replay, FX client, profiling)
 - [x] Phase 2: files to S3 to Snowflake RAW
 - [x] Phase 3: Postgres and API ingestion with dlt
-- [ ] Phase 4: dbt models and tests
+- [x] Phase 4: dbt models and tests
 - [ ] Phase 5: Airflow orchestration
 - [ ] Phase 6: SHARE partner product
 - [ ] Phase 7: Power BI
@@ -162,4 +177,5 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 [Runbook](docs/runbook.md) ·
 [Data contract](docs/data-contract.md) ·
 [Learning log](docs/learning-log.md) ·
-[Decisions](docs/decisions/)
+[Decisions](docs/decisions/) ·
+[dbt patterns](docs/dbt-patterns.md)
