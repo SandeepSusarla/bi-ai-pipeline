@@ -1,0 +1,23 @@
+version: 2
+
+models:
+  - name: stg_fx__daily_rates
+    description: One BRL to USD rate per ECB business day. Weekends and holidays are missing; int_fx_rates_daily fills them.
+    columns:
+      - name: rate_date
+        description: The ECB business day of the rate.
+        data_tests: [unique, not_null]
+      - name: base_currency
+        description: Always BRL.
+      - name: quote_currency
+        description: Always USD.
+      - name: brl_to_usd_rate
+        description: US dollars for one Brazilian real.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: false
+      - name: loaded_at
+        description: "{{ doc('loaded_at') }}"

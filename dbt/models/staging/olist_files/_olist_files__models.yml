@@ -1,0 +1,112 @@
+version: 2
+
+models:
+  - name: stg_olist__products
+    description: One row per product, typed, from the latest load of each product_id.
+    columns:
+      - name: product_id
+        description: "{{ doc('product_id') }}"
+        data_tests: [unique, not_null]
+      - name: category_name_pt
+        description: Product category in Portuguese. Null for 610 products.
+      - name: product_name_length
+        description: Number of characters in the product name.
+      - name: product_description_length
+        description: Number of characters in the product description.
+      - name: product_photos_qty
+        description: Number of product photos.
+      - name: product_weight_g
+        description: Weight in grams.
+      - name: product_length_cm
+        description: Length in centimetres.
+      - name: product_height_cm
+        description: Height in centimetres.
+      - name: product_width_cm
+        description: Width in centimetres.
+      - name: loaded_at
+        description: "{{ doc('loaded_at') }}"
+
+  - name: stg_olist__sellers
+    description: One row per seller from the latest load of each seller_id.
+    columns:
+      - name: seller_id
+        description: "{{ doc('seller_id') }}"
+        data_tests: [unique, not_null]
+      - name: seller_zip_code_prefix
+        description: "{{ doc('zip_code_prefix') }}"
+      - name: seller_city
+        description: "{{ doc('city') }}"
+      - name: seller_state
+        description: "{{ doc('state') }}"
+      - name: loaded_at
+        description: "{{ doc('loaded_at') }}"
+
+  - name: stg_olist__category_translation
+    description: One row per Portuguese category name with its English name.
+    columns:
+      - name: category_name_pt
+        description: Product category in Portuguese.
+        data_tests: [unique, not_null]
+      - name: category_name_en
+        description: Product category in English.
+      - name: loaded_at
+        description: "{{ doc('loaded_at') }}"
+
+  - name: stg_olist__reviews
+    description: >
+      One row per (review_id, order_id), typed, from the latest load of each key. A review_id can
+      be attached to several orders, and an order can have several reviews; see int_order_reviews__latest.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [review_id, order_id]
+    columns:
+      - name: review_id
+        description: Olist review identifier. Not unique on its own.
+        data_tests: [not_null]
+      - name: order_id
+        description: "{{ doc('order_id') }}"
+        data_tests: [not_null]
+      - name: review_score
+        description: Customer rating from 1 (worst) to 5 (best).
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 5
+      - name: review_comment_title
+        description: Optional title of the comment, in Portuguese.
+      - name: review_comment_message
+        description: Optional comment, in Portuguese. Can contain line breaks.
+      - name: review_created_at
+        description: When Olist sent the review survey (date, midnight).
+        data_tests: [not_null]
+      - name: review_answered_at
+        description: When the customer answered the survey.
+      - name: source_file
+        description: S3 file the row was loaded from.
+      - name: loaded_at
+        description: "{{ doc('loaded_at') }}"
+
+  - name: stg_olist__geolocation
+    description: >
+      One row per zip code prefix: average coordinates of the distinct points inside Brazil, and the
+      most frequent city and state. Reduced here (an exception to one-row-per-source-row staging) so
+      nothing joins to the many-row raw table.
+    columns:
+      - name: zip_code_prefix
+        description: "{{ doc('zip_code_prefix') }}"
+        data_tests: [unique, not_null]
+      - name: latitude
+        description: "{{ doc('latitude') }}"
+      - name: longitude
+        description: "{{ doc('longitude') }}"
+      - name: city
+        description: Most frequent city name for the prefix.
+      - name: state
+        description: Most frequent state for the prefix.
+      - name: distinct_points
+        description: Number of distinct raw points behind the averages.
+      - name: loaded_at
+        description: "{{ doc('loaded_at') }}"

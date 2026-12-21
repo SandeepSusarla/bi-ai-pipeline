@@ -1,0 +1,28 @@
+version: 2
+
+# A source names a table dbt did not build. Models read it with {{ source('shop', 'orders') }},
+# which compiles to RAW.SHOP.ORDERS and adds the table to the lineage graph.
+# Docs: https://docs.getdbt.com/docs/build/sources
+sources:
+  - name: shop
+    description: >
+      The Postgres shop tables (Olist orders, replayed daily), merged into RAW by dlt
+      (ingestion/load_shop.py). Typed, latest version of each row only, with _dlt_load_id and _dlt_id.
+    database: RAW
+    schema: SHOP
+    config:
+      # Freshness is measured on load time, not on business dates (those stop in 2018).
+      # _dlt_load_id is the load's start as Unix seconds, e.g. '1766160000.123456'.
+      loaded_at_field: "TO_TIMESTAMP_LTZ(SPLIT_PART(_dlt_load_id, '.', 1)::NUMBER)"
+      freshness:
+        warn_after: {count: 26, period: hour}
+        error_after: {count: 50, period: hour}
+    tables:
+      - name: customers
+        description: One row per customer_id. Olist issues a new customer_id for every order; customer_unique_id is the person.
+      - name: orders
+        description: One row per order. Status and event timestamps change after the purchase.
+      - name: order_items
+        description: One row per item of an order, key (order_id, order_item_id). Never updated.
+      - name: order_payments
+        description: One row per payment of an order, key (order_id, payment_sequential). Never updated.

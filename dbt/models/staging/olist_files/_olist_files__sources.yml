@@ -1,0 +1,29 @@
+version: 2
+
+sources:
+  - name: olist_files
+    description: >
+      Olist CSV files loaded from S3 by COPY INTO (ingestion/load_raw.py). Every source column is text.
+      Append-only: a file loaded again adds its rows next to the old ones, so staging keeps the latest
+      load of each key.
+    database: RAW
+    schema: OLIST_FILES
+    config:
+      loaded_at_field: _loaded_at
+    tables:
+      - name: products
+        description: One row per product per load.
+      - name: sellers
+        description: One row per seller per load.
+      - name: geolocation
+        description: Many rows per zip code prefix (and many exact duplicates).
+      - name: category_translation
+        description: Portuguese product category name to English.
+      - name: reviews
+        description: >
+          One row per (review_id, order_id) per load. One history file, then one file per replayed day,
+          so this is the only file table that is expected to stay fresh.
+        config:
+          freshness:
+            warn_after: {count: 26, period: hour}
+            error_after: {count: 50, period: hour}

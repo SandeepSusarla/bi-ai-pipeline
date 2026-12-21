@@ -1,0 +1,146 @@
+version: 2
+
+models:
+  - name: stg_shop__customers
+    description: One row per customer_id from RAW.SHOP.CUSTOMERS, renamed. Several customer_ids can belong to one person (customer_unique_id).
+    columns:
+      - name: customer_id
+        description: "{{ doc('customer_id') }}"
+        data_tests: [unique, not_null]
+      - name: customer_unique_id
+        description: "{{ doc('customer_unique_id') }}"
+        data_tests: [not_null]
+      - name: customer_zip_code_prefix
+        description: "{{ doc('zip_code_prefix') }}"
+      - name: customer_city
+        description: "{{ doc('city') }}"
+      - name: customer_state
+        description: "{{ doc('state') }}"
+      - name: created_at
+        description: "{{ doc('created_at') }}"
+      - name: updated_at
+        description: "{{ doc('updated_at') }} Changes when the person moves."
+        data_tests: [not_null]
+      - name: loaded_at
+        description: "{{ doc('loaded_at') }}"
+
+  - name: stg_shop__orders
+    description: One row per order from RAW.SHOP.ORDERS, with clearer timestamp names.
+    columns:
+      - name: order_id
+        description: "{{ doc('order_id') }}"
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: "{{ doc('customer_id') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_shop__customers')
+                field: customer_id
+      - name: order_status
+        description: "{{ doc('order_status') }}"
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [created, approved, invoiced, processing, shipped, delivered, canceled, unavailable]
+      - name: purchased_at
+        description: "{{ doc('purchased_at') }}"
+        data_tests: [not_null]
+      - name: purchase_date
+        description: "{{ doc('purchase_date') }}"
+      - name: approved_at
+        description: When payment was approved. Null for some canceled orders.
+      - name: delivered_to_carrier_at
+        description: When the seller handed the order to the carrier. Null until shipped.
+      - name: delivered_to_customer_at
+        description: When the customer received the order. Null until delivered.
+      - name: estimated_delivery_date
+        description: Delivery date promised to the customer at purchase.
+      - name: created_at
+        description: "{{ doc('created_at') }}"
+      - name: updated_at
+        description: "{{ doc('updated_at') }} Changes with every status event."
+        data_tests: [not_null]
+      - name: loaded_at
+        description: "{{ doc('loaded_at') }}"
+
+  - name: stg_shop__order_items
+    description: One row per item of an order from RAW.SHOP.ORDER_ITEMS. Amounts in BRL.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_id, order_item_id]
+    columns:
+      - name: order_id
+        description: "{{ doc('order_id') }}"
+        data_tests: [not_null]
+      - name: order_item_id
+        description: "{{ doc('order_item_id') }}"
+        data_tests: [not_null]
+      - name: product_id
+        description: "{{ doc('product_id') }}"
+        data_tests: [not_null]
+      - name: seller_id
+        description: "{{ doc('seller_id') }}"
+        data_tests: [not_null]
+      - name: shipping_limit_at
+        description: Deadline for the seller to hand the item to the carrier.
+      - name: price_brl
+        description: "{{ doc('price_brl') }}"
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: freight_value_brl
+        description: "{{ doc('freight_value_brl') }}"
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: created_at
+        description: "{{ doc('created_at') }}"
+      - name: updated_at
+        description: "{{ doc('updated_at') }}"
+        data_tests: [not_null]
+      - name: loaded_at
+        description: "{{ doc('loaded_at') }}"
+
+  - name: stg_shop__order_payments
+    description: One row per payment of an order from RAW.SHOP.ORDER_PAYMENTS. Amounts in BRL.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_id, payment_sequential]
+    columns:
+      - name: order_id
+        description: "{{ doc('order_id') }}"
+        data_tests: [not_null]
+      - name: payment_sequential
+        description: "{{ doc('payment_sequential') }}"
+        data_tests: [not_null]
+      - name: payment_type
+        description: credit_card, boleto (bank slip), voucher, debit_card or not_defined.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [credit_card, boleto, voucher, debit_card, not_defined]
+      - name: payment_installments
+        description: Number of installments the customer chose.
+      - name: payment_value_brl
+        description: Amount of this payment in Brazilian reais.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: created_at
+        description: "{{ doc('created_at') }}"
+      - name: updated_at
+        description: "{{ doc('updated_at') }}"
+        data_tests: [not_null]
+      - name: loaded_at
+        description: "{{ doc('loaded_at') }}"
