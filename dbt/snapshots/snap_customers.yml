@@ -1,0 +1,42 @@
+version: 2
+
+# A snapshot keeps every version of a row: SCD Type 2. Each run compares the input with the
+# current versions; when address_valid_from is newer, it closes the old version (dbt_valid_to)
+# and inserts the new one. dbt compiles this to a MERGE. Docs: https://docs.getdbt.com/docs/build/snapshots
+snapshots:
+  - name: snap_customers
+    relation: ref('int_customers__current_address')
+    description: >
+      Address history per person (customer_unique_id). dbt_valid_from is business time
+      (address_valid_from). History starts with the first snapshot run: moves already collapsed
+      in RAW.SHOP before then are not recoverable.
+    config:
+      unique_key: customer_unique_id
+      # timestamp strategy: a row changed if its updated_at column is newer than the stored one.
+      strategy: timestamp
+      updated_at: address_valid_from
+      # A person who disappears from the source keeps their current version (the shop never deletes).
+      hard_deletes: ignore
+      # Current versions get this instead of NULL, so joins can use BETWEEN without COALESCE.
+      dbt_valid_to_current: "'9999-12-31'::TIMESTAMP_NTZ"
+    columns:
+      - name: customer_unique_id
+        description: "{{ doc('customer_unique_id') }}"
+        data_tests: [not_null]
+      - name: customer_zip_code_prefix
+        description: "{{ doc('zip_code_prefix') }}"
+      - name: customer_city
+        description: "{{ doc('city') }}"
+      - name: customer_state
+        description: "{{ doc('state') }}"
+      - name: address_valid_from
+        description: Business time the address became current (from int_customers__current_address).
+      - name: dbt_scd_id
+        description: Unique id of this version. Becomes customer_sk in dim_customers.
+        data_tests: [unique, not_null]
+      - name: dbt_updated_at
+        description: The address_valid_from value of this version.
+      - name: dbt_valid_from
+        description: Start of this version (business time).
+      - name: dbt_valid_to
+        description: End of this version; 9999-12-31 while current.

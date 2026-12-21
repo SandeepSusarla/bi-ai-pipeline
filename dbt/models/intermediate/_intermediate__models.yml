@@ -1,0 +1,123 @@
+version: 2
+
+models:
+  - name: int_customer_id_map
+    description: Maps every customer_id (one per order) to the person, customer_unique_id.
+    columns:
+      - name: customer_id
+        description: "{{ doc('customer_id') }}"
+        data_tests: [unique, not_null]
+      - name: customer_unique_id
+        description: "{{ doc('customer_unique_id') }}"
+        data_tests: [not_null]
+
+  - name: int_customers__current_address
+    description: >
+      One row per person with their current address and address_valid_from, the business time it became
+      current. Input of the snapshot snap_customers.
+    columns:
+      - name: customer_unique_id
+        description: "{{ doc('customer_unique_id') }}"
+        data_tests: [unique, not_null]
+      - name: customer_zip_code_prefix
+        description: "{{ doc('zip_code_prefix') }}"
+      - name: customer_city
+        description: "{{ doc('city') }}"
+      - name: customer_state
+        description: "{{ doc('state') }}"
+      - name: address_valid_from
+        description: >
+          Earliest updated_at among the person's customer_id rows that have the current address. Changes
+          only when the person moves, so the snapshot records a new version only then.
+        data_tests: [not_null]
+
+  - name: int_fx_rates_daily
+    description: One BRL to USD rate per calendar day, carrying the last published rate over weekends and holidays.
+    columns:
+      - name: date_day
+        description: Calendar day.
+        data_tests: [unique, not_null]
+      - name: rate_date
+        description: ECB business day whose rate applies (on or before date_day).
+        data_tests: [not_null]
+      - name: brl_to_usd_rate
+        description: "{{ doc('brl_to_usd_rate') }}"
+        data_tests: [not_null]
+      - name: is_carried_forward
+        description: True when date_day had no rate of its own.
+
+  - name: int_order_reviews__latest
+    description: >
+      One review per order. Rule: the latest review_created_at, then the latest review_answered_at,
+      then the highest review_id. Documented in docs/decisions/0005-dbt-modeling.md.
+    columns:
+      - name: order_id
+        description: "{{ doc('order_id') }}"
+        data_tests: [unique, not_null]
+      - name: review_id
+        description: The chosen review.
+        data_tests: [not_null]
+      - name: review_score
+        description: Rating of the chosen review, 1 to 5.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 5
+      - name: review_created_at
+        description: When the chosen review's survey was sent.
+      - name: review_answered_at
+        description: When the chosen review was answered.
+      - name: review_count
+        description: How many reviews the order has; more than 1 for about 550 orders.
+      - name: loaded_at
+        description: Latest load time of any review of the order. fct_orders uses it to find orders with new reviews.
+
+# Unit tests check one model's logic on a few hand-made rows. They need a warehouse connection,
+# so they run in `make dbt-build`, not in CI. Docs: https://docs.getdbt.com/docs/build/unit-tests
+unit_tests:
+  - name: fx_rates_carry_friday_over_the_weekend
+    model: int_fx_rates_daily
+    overrides:
+      vars: {calendar_start: "2018-01-05", calendar_end: "2018-01-09"}
+    given:
+      - input: ref('stg_fx__daily_rates')
+        rows:
+          - {rate_date: "2018-01-05", brl_to_usd_rate: 0.31}
+          - {rate_date: "2018-01-08", brl_to_usd_rate: 0.32}
+    expect:
+      rows:
+        - {date_day: "2018-01-05", rate_date: "2018-01-05", brl_to_usd_rate: 0.31, is_carried_forward: false}
+        - {date_day: "2018-01-06", rate_date: "2018-01-05", brl_to_usd_rate: 0.31, is_carried_forward: true}
+        - {date_day: "2018-01-07", rate_date: "2018-01-05", brl_to_usd_rate: 0.31, is_carried_forward: true}
+        - {date_day: "2018-01-08", rate_date: "2018-01-08", brl_to_usd_rate: 0.32, is_carried_forward: false}
+
+  - name: address_valid_from_changes_only_on_a_move
+    model: int_customers__current_address
+    given:
+      - input: ref('stg_shop__customers')
+        rows:
+          # Person p1 moved on 2018-01-03 (both old rows rewritten), then ordered again on 01-05.
+          - {customer_id: c1, customer_unique_id: p1, customer_zip_code_prefix: "02000", customer_city: b, customer_state: SP, created_at: "2017-05-01", updated_at: "2018-01-03 12:00:00"}
+          - {customer_id: c2, customer_unique_id: p1, customer_zip_code_prefix: "02000", customer_city: b, customer_state: SP, created_at: "2017-09-01", updated_at: "2018-01-03 12:00:00"}
+          - {customer_id: c3, customer_unique_id: p1, customer_zip_code_prefix: "02000", customer_city: b, customer_state: SP, created_at: "2018-01-05", updated_at: "2018-01-05 09:00:00"}
+          # Person p2 never moved but ordered twice.
+          - {customer_id: c4, customer_unique_id: p2, customer_zip_code_prefix: "01000", customer_city: a, customer_state: SP, created_at: "2017-02-01", updated_at: "2017-02-01"}
+          - {customer_id: c5, customer_unique_id: p2, customer_zip_code_prefix: "01000", customer_city: a, customer_state: SP, created_at: "2017-08-01", updated_at: "2017-08-01"}
+    expect:
+      rows:
+        - {customer_unique_id: p1, customer_city: b, address_valid_from: "2018-01-03 12:00:00"}
+        - {customer_unique_id: p2, customer_city: a, address_valid_from: "2017-02-01 00:00:00"}
+
+  - name: latest_review_wins_per_order
+    model: int_order_reviews__latest
+    given:
+      - input: ref('stg_olist__reviews')
+        rows:
+          - {review_id: r1, order_id: o1, review_score: 1, review_created_at: "2017-03-01", review_answered_at: "2017-03-02", loaded_at: "2026-12-01 10:00:00"}
+          - {review_id: r2, order_id: o1, review_score: 5, review_created_at: "2017-03-10", review_answered_at: "2017-03-11", loaded_at: "2026-12-02 10:00:00"}
+          - {review_id: r3, order_id: o2, review_score: 4, review_created_at: "2017-04-01", review_answered_at: "2017-04-01", loaded_at: "2026-12-01 10:00:00"}
+    expect:
+      rows:
+        - {order_id: o1, review_id: r2, review_score: 5, review_count: 2, loaded_at: "2026-12-02 10:00:00"}
+        - {order_id: o2, review_id: r3, review_score: 4, review_count: 1, loaded_at: "2026-12-01 10:00:00"}
