@@ -1,0 +1,374 @@
+version: 2
+
+models:
+  # ---------- Dimensions ----------
+  - name: dim_customers
+    description: >
+      One row per version of a person's address (SCD Type 2), keyed on customer_sk. The person is
+      customer_unique_id, not customer_id (Olist issues a customer_id per order; see int_customer_id_map).
+      A version is valid for valid_from <= t < valid_to; the first version starts in 1900.
+    columns:
+      - name: customer_sk
+        description: Surrogate key of the version (the snapshot's dbt_scd_id).
+        data_tests: [unique, not_null]
+      - name: customer_unique_id
+        description: "{{ doc('customer_unique_id') }}"
+        data_tests: [not_null]
+      - name: customer_zip_code_prefix
+        description: "{{ doc('zip_code_prefix') }}"
+      - name: customer_city
+        description: "{{ doc('city') }}"
+      - name: customer_state
+        description: "{{ doc('state') }}"
+      - name: customer_latitude
+        description: "{{ doc('latitude') }}"
+      - name: customer_longitude
+        description: "{{ doc('longitude') }}"
+      - name: valid_from
+        description: Start of the version (inclusive). 1900-01-01 for a person's first version.
+        data_tests: [not_null]
+      - name: valid_to
+        description: End of the version (exclusive). 9999-12-31 while current.
+        data_tests: [not_null]
+      - name: is_current
+        description: True for the person's current address. Exactly one per person.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [customer_unique_id, valid_from]
+      # Exactly one current version per person: tests/assert_one_current_version_per_customer.sql
+
+  - name: dim_products
+    description: One row per product, with the category in English when a translation exists.
+    columns:
+      - name: product_id
+        description: "{{ doc('product_id') }}"
+        data_tests: [unique, not_null]
+      - name: product_category
+        description: English category; the Portuguese name if untranslated; 'unknown' if the product has no category.
+        data_tests: [not_null]
+      - name: product_category_pt
+        description: Category as Olist records it, in Portuguese.
+      - name: is_category_translated
+        description: False when product_category fell back to Portuguese or 'unknown'.
+      - name: product_name_length
+        description: Number of characters in the product name.
+      - name: product_description_length
+        description: Number of characters in the product description.
+      - name: product_photos_qty
+        description: Number of product photos.
+      - name: product_weight_g
+        description: Weight in grams.
+      - name: product_length_cm
+        description: Length in centimetres.
+      - name: product_height_cm
+        description: Height in centimetres.
+      - name: product_width_cm
+        description: Width in centimetres.
+
+  - name: dim_sellers
+    description: One row per seller, with the coordinates of their zip code prefix.
+    columns:
+      - name: seller_id
+        description: "{{ doc('seller_id') }}"
+        data_tests: [unique, not_null]
+      - name: seller_zip_code_prefix
+        description: "{{ doc('zip_code_prefix') }}"
+      - name: seller_city
+        description: "{{ doc('city') }}"
+      - name: seller_state
+        description: "{{ doc('state') }}"
+      - name: seller_latitude
+        description: "{{ doc('latitude') }}"
+      - name: seller_longitude
+        description: "{{ doc('longitude') }}"
+
+  - name: dim_date
+    description: One row per calendar day, 2016-01-01 to 2020-12-31.
+    columns:
+      - name: date_day
+        description: The day. Facts join on purchase_date.
+        data_tests: [unique, not_null]
+      - name: year_number
+        description: Calendar year.
+      - name: quarter_number
+        description: Quarter, 1 to 4.
+      - name: month_number
+        description: Month, 1 to 12.
+      - name: month_name
+        description: Three-letter month name, for example Jan.
+      - name: month_start_date
+        description: First day of the month.
+      - name: iso_week_number
+        description: ISO week of the year.
+      - name: iso_day_of_week
+        description: 1 = Monday to 7 = Sunday.
+      - name: day_name
+        description: Three-letter day name, for example Mon.
+      - name: is_weekend
+        description: True on Saturday and Sunday.
+
+  # ---------- Facts ----------
+  - name: fct_order_items
+    description: >
+      One row per order item, key (order_id, order_item_id), with its order's customer, purchase date
+      and status. Amounts in BRL and USD. No payment amounts (see fct_payments). Incremental on updated_at
+      with a lookback of var lookback_days; deletes in the source are not caught (use --full-refresh).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_id, order_item_id]
+    columns:
+      - name: order_id
+        description: "{{ doc('order_id') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: order_item_id
+        description: "{{ doc('order_item_id') }}"
+        data_tests: [not_null]
+      - name: product_id
+        description: "{{ doc('product_id') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_products')
+                field: product_id
+      - name: seller_id
+        description: "{{ doc('seller_id') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_sellers')
+                field: seller_id
+      - name: customer_id
+        description: "{{ doc('customer_id') }}"
+      - name: customer_unique_id
+        description: "{{ doc('customer_unique_id') }}"
+        data_tests: [not_null]
+      - name: customer_sk
+        description: "{{ doc('customer_sk') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_sk
+      - name: purchased_at
+        description: "{{ doc('purchased_at') }}"
+      - name: purchase_date
+        description: "{{ doc('purchase_date') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+      - name: order_status
+        description: "{{ doc('order_status') }}"
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [created, approved, invoiced, processing, shipped, delivered, canceled, unavailable]
+      - name: shipping_limit_at
+        description: Deadline for the seller to hand the item to the carrier.
+      - name: price_brl
+        description: "{{ doc('price_brl') }}"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: freight_value_brl
+        description: "{{ doc('freight_value_brl') }}"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: item_total_brl
+        description: price_brl + freight_value_brl.
+      - name: brl_to_usd_rate
+        description: "{{ doc('brl_to_usd_rate') }}"
+        data_tests: [not_null]
+      - name: price_usd
+        description: price_brl in US dollars at brl_to_usd_rate, rounded to cents.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: freight_value_usd
+        description: freight_value_brl in US dollars, rounded to cents.
+      - name: item_total_usd
+        description: item_total_brl in US dollars, rounded to cents.
+      - name: updated_at
+        description: Later of the item's and its order's updated_at (business time). The incremental watermark.
+
+  - name: fct_orders
+    description: >
+      One row per order: status, delivery timing, item and payment totals, and its review. When an order
+      has several reviews, the latest one is used (rule in int_order_reviews__latest). Incremental on two
+      watermarks: updated_at (shop, business time) and review_loaded_at (files, load time).
+    columns:
+      - name: order_id
+        description: "{{ doc('order_id') }}"
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: "{{ doc('customer_id') }}"
+      - name: customer_unique_id
+        description: "{{ doc('customer_unique_id') }}"
+        data_tests: [not_null]
+      - name: customer_sk
+        description: "{{ doc('customer_sk') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_sk
+      - name: order_status
+        description: "{{ doc('order_status') }}"
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [created, approved, invoiced, processing, shipped, delivered, canceled, unavailable]
+      - name: purchased_at
+        description: "{{ doc('purchased_at') }}"
+      - name: purchase_date
+        description: "{{ doc('purchase_date') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+      - name: approved_at
+        description: When payment was approved.
+      - name: delivered_to_carrier_at
+        description: When the seller handed the order to the carrier.
+      - name: delivered_to_customer_at
+        description: When the customer received the order.
+      - name: estimated_delivery_date
+        description: Delivery date promised at purchase.
+      - name: days_to_deliver
+        description: Days from purchase to delivery. Null until delivered.
+      - name: is_delivered_late
+        description: True when delivered after estimated_delivery_date. Null until delivered.
+      - name: item_count
+        description: Number of items. 0 for about 775 orders that have none (mostly canceled or unavailable).
+        data_tests:
+          # Known in the source (see data-contract.md): reported, not failed.
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+              config:
+                severity: warn
+      - name: items_price_brl
+        description: Sum of the items' price_brl.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: freight_brl
+        description: Sum of the items' freight_value_brl.
+      - name: order_total_brl
+        description: items_price_brl + freight_brl.
+      - name: payment_count
+        description: Number of payments. 0 for one order in the source.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+              config:
+                severity: warn
+      - name: payment_total_brl
+        description: Sum of the order's payments in BRL. Usually equals order_total_brl; vouchers and interest can make them differ.
+      - name: brl_to_usd_rate
+        description: "{{ doc('brl_to_usd_rate') }}"
+        data_tests: [not_null]
+      - name: order_total_usd
+        description: order_total_brl in US dollars, rounded to cents.
+      - name: payment_total_usd
+        description: payment_total_brl in US dollars, rounded to cents.
+      - name: review_id
+        description: The review chosen for the order (latest). Null when there is none yet.
+      - name: review_score
+        description: Score of the chosen review, 1 to 5.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 5
+      - name: review_created_at
+        description: When the chosen review's survey was sent.
+      - name: review_count
+        description: Number of reviews of the order.
+      - name: updated_at
+        description: Latest updated_at of the order, its items and its payments (business time). Watermark 1.
+      - name: review_loaded_at
+        description: Latest load time of the order's reviews (real time). Watermark 2.
+
+  - name: fct_payments
+    description: >
+      One row per payment, key (order_id, payment_sequential), with the order's customer and purchase
+      date. The only place for payment amounts at payment grain. Incremental like fct_order_items.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_id, payment_sequential]
+    columns:
+      - name: order_id
+        description: "{{ doc('order_id') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: payment_sequential
+        description: "{{ doc('payment_sequential') }}"
+        data_tests: [not_null]
+      - name: customer_id
+        description: "{{ doc('customer_id') }}"
+      - name: customer_unique_id
+        description: "{{ doc('customer_unique_id') }}"
+        data_tests: [not_null]
+      - name: customer_sk
+        description: "{{ doc('customer_sk') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_sk
+      - name: purchased_at
+        description: "{{ doc('purchased_at') }}"
+      - name: purchase_date
+        description: "{{ doc('purchase_date') }}"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+      - name: payment_type
+        description: credit_card, boleto, voucher, debit_card or not_defined.
+      - name: payment_installments
+        description: Number of installments.
+      - name: payment_value_brl
+        description: Amount of the payment in BRL.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: brl_to_usd_rate
+        description: "{{ doc('brl_to_usd_rate') }}"
+        data_tests: [not_null]
+      - name: payment_value_usd
+        description: payment_value_brl in US dollars, rounded to cents.
+      - name: updated_at
+        description: Later of the payment's and its order's updated_at (business time). The incremental watermark.

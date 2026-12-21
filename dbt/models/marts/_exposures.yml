@@ -1,0 +1,36 @@
+version: 2
+
+# An exposure records who uses the models, so `dbt ls --select +exposure:power_bi_sales` lists
+# everything a dashboard depends on, and the docs site draws it. Docs: https://docs.getdbt.com/docs/build/exposures
+exposures:
+  - name: power_bi_sales
+    label: Power BI sales report
+    type: dashboard
+    maturity: low
+    description: Sales, delivery and review report in Power BI (Phase 7), reading ANALYTICS.MARTS as REPORTER.
+    owner:
+      name: Sandeep Susarla
+    depends_on:
+      - ref('fct_orders')
+      - ref('fct_order_items')
+      - ref('fct_payments')
+      - ref('dim_customers')
+      - ref('dim_products')
+      - ref('dim_sellers')
+      - ref('dim_date')
+
+  - name: ask_data_app
+    label: Ask-the-data app
+    type: application
+    maturity: low
+    description: Streamlit app (apps/ask_data/) where Claude answers questions in SQL over the marts, using the column comments that persist_docs writes.
+    owner:
+      name: Sandeep Susarla
+    depends_on:
+      - ref('fct_orders')
+      - ref('fct_order_items')
+      - ref('fct_payments')
+      - ref('dim_customers')
+      - ref('dim_products')
+      - ref('dim_sellers')
+      - ref('dim_date')
