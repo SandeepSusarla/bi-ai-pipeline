@@ -73,6 +73,32 @@ models:
       - name: loaded_at
         description: Latest load time of any review of the order. fct_orders uses it to find orders with new reviews.
 
+  - name: int_customers__pre_snapshot_addresses
+    description: >
+      Addresses people had before the snapshot started recording, rebuilt once from the
+      customer_id rows in RAW (one per order, each keeping the address given with that order).
+      Frozen after its first build (incremental, adds nothing, full_refresh=false) and stored in
+      SNAPSHOTS, because later moves rewrite RAW and the history could not be rebuilt.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [customer_unique_id, recorded_from]
+    columns:
+      - name: customer_unique_id
+        description: "{{ doc('customer_unique_id') }}"
+        data_tests: [not_null]
+      - name: customer_zip_code_prefix
+        description: "{{ doc('zip_code_prefix') }}"
+      - name: customer_city
+        description: "{{ doc('city') }}"
+      - name: customer_state
+        description: "{{ doc('state') }}"
+      - name: recorded_from
+        description: created_at of the first customer_id row with this address after a different one; when the address was first recorded.
+        data_tests: [not_null]
+      - name: source_customer_id
+        description: The customer_id row that first showed this address (for tracing back to RAW).
+
 # Unit tests check one model's logic on a few hand-made rows. They need a warehouse connection,
 # so they run in `make dbt-build`, not in CI. Docs: https://docs.getdbt.com/docs/build/unit-tests
 unit_tests:
@@ -121,3 +147,66 @@ unit_tests:
       rows:
         - {order_id: o1, review_id: r2, review_score: 5, review_count: 2, loaded_at: "2026-12-02 10:00:00"}
         - {order_id: o2, review_id: r3, review_score: 4, review_count: 1, loaded_at: "2026-12-01 10:00:00"}
+
+  - name: pre_snapshot_addresses_recover_earlier_addresses_only
+    model: int_customers__pre_snapshot_addresses
+    # The first build (or a missing table) recovers history.
+    overrides:
+      macros: {is_incremental: false}
+    given:
+      - input: ref('stg_shop__customers')
+        rows:
+          # p1: ordered at A, then at B. The snapshot only knows B, so A is recovered.
+          - {customer_id: c1, customer_unique_id: p1, customer_zip_code_prefix: "01000", customer_city: a, customer_state: SP, created_at: "2017-02-01"}
+          - {customer_id: c2, customer_unique_id: p1, customer_zip_code_prefix: "02000", customer_city: b, customer_state: SP, created_at: "2017-08-01"}
+          # p2: moved by the replay, so both rows were rewritten to C. Nothing can be recovered.
+          - {customer_id: c3, customer_unique_id: p2, customer_zip_code_prefix: "03000", customer_city: c, customer_state: RJ, created_at: "2017-03-01"}
+          - {customer_id: c4, customer_unique_id: p2, customer_zip_code_prefix: "03000", customer_city: c, customer_state: RJ, created_at: "2017-06-01"}
+          # p3: one address only.
+          - {customer_id: c5, customer_unique_id: p3, customer_zip_code_prefix: "04000", customer_city: d, customer_state: MG, created_at: "2017-04-01"}
+      - input: ref('snap_customers')
+        rows:
+          - {customer_unique_id: p1, customer_zip_code_prefix: "02000", customer_city: b, customer_state: SP, dbt_valid_from: "2017-08-01"}
+          - {customer_unique_id: p2, customer_zip_code_prefix: "03000", customer_city: c, customer_state: RJ, dbt_valid_from: "2018-01-03 12:00:00"}
+          - {customer_unique_id: p3, customer_zip_code_prefix: "04000", customer_city: d, customer_state: MG, dbt_valid_from: "2017-04-01"}
+    expect:
+      rows:
+        - {customer_unique_id: p1, customer_city: a, recorded_from: "2017-02-01", source_customer_id: c1}
+
+  - name: pre_snapshot_addresses_are_frozen_after_the_first_build
+    model: int_customers__pre_snapshot_addresses
+    # Every later build adds nothing, even when RAW shows history the table lacks.
+    overrides:
+      macros: {is_incremental: true}
+    given:
+      - input: ref('stg_shop__customers')
+        rows:
+          # p1: ordered at A, then at B. The snapshot only knows B, so A is recovered.
+          - {customer_id: c1, customer_unique_id: p1, customer_zip_code_prefix: "01000", customer_city: a, customer_state: SP, created_at: "2017-02-01"}
+          - {customer_id: c2, customer_unique_id: p1, customer_zip_code_prefix: "02000", customer_city: b, customer_state: SP, created_at: "2017-08-01"}
+          # p2: moved by the replay, so both rows were rewritten to C. Nothing can be recovered.
+          - {customer_id: c3, customer_unique_id: p2, customer_zip_code_prefix: "03000", customer_city: c, customer_state: RJ, created_at: "2017-03-01"}
+          - {customer_id: c4, customer_unique_id: p2, customer_zip_code_prefix: "03000", customer_city: c, customer_state: RJ, created_at: "2017-06-01"}
+          # p3: one address only.
+          - {customer_id: c5, customer_unique_id: p3, customer_zip_code_prefix: "04000", customer_city: d, customer_state: MG, created_at: "2017-04-01"}
+      - input: ref('snap_customers')
+        rows:
+          - {customer_unique_id: p1, customer_zip_code_prefix: "02000", customer_city: b, customer_state: SP, dbt_valid_from: "2017-08-01"}
+          - {customer_unique_id: p2, customer_zip_code_prefix: "03000", customer_city: c, customer_state: RJ, dbt_valid_from: "2018-01-03 12:00:00"}
+          - {customer_unique_id: p3, customer_zip_code_prefix: "04000", customer_city: d, customer_state: MG, dbt_valid_from: "2017-04-01"}
+      # The existing table: empty, i.e. it does not have p1's address A. Written as SQL with typed
+      # columns, because dbt would otherwise read the types from the real table, which doesn't
+      # exist yet on a first build.
+      - input: this
+        format: sql
+        rows: |
+          SELECT
+              NULL::VARCHAR AS customer_unique_id,
+              NULL::VARCHAR AS customer_zip_code_prefix,
+              NULL::VARCHAR AS customer_city,
+              NULL::VARCHAR AS customer_state,
+              NULL::TIMESTAMP_NTZ AS recorded_from,
+              NULL::VARCHAR AS source_customer_id
+          WHERE FALSE
+    expect:
+      rows: []

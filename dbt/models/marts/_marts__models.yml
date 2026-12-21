@@ -6,7 +6,9 @@ models:
     description: >
       One row per version of a person's address (SCD Type 2), keyed on customer_sk. The person is
       customer_unique_id, not customer_id (Olist issues a customer_id per order; see int_customer_id_map).
-      A version is valid for valid_from <= t < valid_to; the first version starts in 1900.
+      Versions come from the snapshot (from 2026-12-21 on) and, before it, from addresses rebuilt once from
+      RAW (version_source). A version is valid for valid_from <= t < valid_to; each person's earliest known
+      version is stretched back to 1900, and facts flag orders that fall in that stretch.
     columns:
       - name: customer_sk
         description: Surrogate key of the version (the snapshot's dbt_scd_id).
@@ -25,17 +27,32 @@ models:
       - name: customer_longitude
         description: "{{ doc('longitude') }}"
       - name: valid_from
-        description: Start of the version (inclusive). 1900-01-01 for a person's first version.
+        description: Start of the version for joins (inclusive). 1900-01-01 for a person's earliest known version.
+        data_tests: [not_null]
+      - name: recorded_from
+        description: When the address was actually first recorded. Orders before it got this address by assumption.
         data_tests: [not_null]
       - name: valid_to
         description: End of the version (exclusive). 9999-12-31 while current.
         data_tests: [not_null]
+      - name: version_number
+        description: 1 for the person's earliest known address, then 2, 3 ...
+      - name: version_source
+        description: snapshot (recorded by dbt) or seeded_from_raw (rebuilt once from RAW, before the snapshot began).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [snapshot, seeded_from_raw]
       - name: is_current
         description: True for the person's current address. Exactly one per person.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns: [customer_unique_id, valid_from]
+      # Versions must not overlap, or a fact row would match two of them.
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "valid_from < valid_to"
       # Exactly one current version per person: tests/assert_one_current_version_per_customer.sql
 
   - name: dim_products
@@ -159,6 +176,8 @@ models:
               arguments:
                 to: ref('dim_customers')
                 field: customer_sk
+      - name: is_customer_address_inferred
+        description: True when the order is older than any address recorded for the person (address assumed; see fct_orders).
       - name: purchased_at
         description: "{{ doc('purchased_at') }}"
       - name: purchase_date
@@ -194,6 +213,8 @@ models:
       - name: brl_to_usd_rate
         description: "{{ doc('brl_to_usd_rate') }}"
         data_tests: [not_null]
+      - name: is_fx_rate_carried_forward
+        description: True when the purchase day had no ECB rate (weekend or holiday) and the last earlier rate was used.
       - name: price_usd
         description: price_brl in US dollars at brl_to_usd_rate, rounded to cents.
         data_tests:
@@ -229,6 +250,18 @@ models:
               arguments:
                 to: ref('dim_customers')
                 field: customer_sk
+      - name: is_customer_address_inferred
+        description: >
+          True when the order is older than any address recorded for the person, so customer_sk points at
+          their earliest known address by assumption (a replayed move overwrote the earlier one in RAW).
+        data_tests:
+          # Reported, not failed: the count of orders whose address is assumed.
+          - accepted_values:
+              arguments:
+                values: [false]
+                quote: false
+              config:
+                severity: warn
       - name: order_status
         description: "{{ doc('order_status') }}"
         data_tests:
@@ -290,6 +323,8 @@ models:
       - name: brl_to_usd_rate
         description: "{{ doc('brl_to_usd_rate') }}"
         data_tests: [not_null]
+      - name: is_fx_rate_carried_forward
+        description: True when the purchase day had no ECB rate (weekend or holiday) and the last earlier rate was used.
       - name: order_total_usd
         description: order_total_brl in US dollars, rounded to cents.
       - name: payment_total_usd
@@ -345,6 +380,8 @@ models:
               arguments:
                 to: ref('dim_customers')
                 field: customer_sk
+      - name: is_customer_address_inferred
+        description: True when the order is older than any address recorded for the person (address assumed; see fct_orders).
       - name: purchased_at
         description: "{{ doc('purchased_at') }}"
       - name: purchase_date
@@ -368,7 +405,32 @@ models:
       - name: brl_to_usd_rate
         description: "{{ doc('brl_to_usd_rate') }}"
         data_tests: [not_null]
+      - name: is_fx_rate_carried_forward
+        description: True when the purchase day had no ECB rate (weekend or holiday) and the last earlier rate was used.
       - name: payment_value_usd
         description: payment_value_brl in US dollars, rounded to cents.
       - name: updated_at
         description: Later of the payment's and its order's updated_at (business time). The incremental watermark.
+
+unit_tests:
+  - name: dim_customers_chains_seeded_and_snapshot_versions
+    model: dim_customers
+    given:
+      - input: ref('snap_customers')
+        rows:
+          - {dbt_scd_id: s1, customer_unique_id: p1, customer_city: b, dbt_valid_from: "2017-08-01", dbt_valid_to: "2018-01-03 12:00:00"}
+          - {dbt_scd_id: s2, customer_unique_id: p1, customer_city: c, dbt_valid_from: "2018-01-03 12:00:00", dbt_valid_to: "9999-12-31"}
+          - {dbt_scd_id: s3, customer_unique_id: p2, customer_city: d, dbt_valid_from: "2017-05-01", dbt_valid_to: "9999-12-31"}
+      - input: ref('int_customers__pre_snapshot_addresses')
+        rows:
+          - {customer_unique_id: p1, customer_city: a, recorded_from: "2017-02-01"}
+      - input: ref('stg_olist__geolocation')
+        rows: []
+    expect:
+      rows:
+        # p1: seeded A -> snapshot B -> snapshot C, no gaps, the first stretched to 1900.
+        - {customer_unique_id: p1, customer_city: a, valid_from: "1900-01-01", recorded_from: "2017-02-01", valid_to: "2017-08-01", version_number: 1, version_source: seeded_from_raw, is_current: false}
+        - {customer_unique_id: p1, customer_city: b, valid_from: "2017-08-01", recorded_from: "2017-08-01", valid_to: "2018-01-03 12:00:00", version_number: 2, version_source: snapshot, is_current: false}
+        - {customer_unique_id: p1, customer_city: c, valid_from: "2018-01-03 12:00:00", recorded_from: "2018-01-03 12:00:00", valid_to: "9999-12-31", version_number: 3, version_source: snapshot, is_current: true}
+        # p2: snapshot only.
+        - {customer_unique_id: p2, customer_city: d, valid_from: "1900-01-01", recorded_from: "2017-05-01", valid_to: "9999-12-31", version_number: 1, version_source: snapshot, is_current: true}

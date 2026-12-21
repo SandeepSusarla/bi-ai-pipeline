@@ -48,12 +48,17 @@ SELECT
     changed_payments.customer_id,
     id_map.customer_unique_id,
     customers.customer_sk,
+    -- True when the order is older than any address we know for the person, so the earliest
+    -- known address was assumed (dim_customers' 1900 stretch).
+    changed_payments.purchased_at < customers.recorded_from AS is_customer_address_inferred,
     changed_payments.purchased_at,
     changed_payments.purchase_date,
     changed_payments.payment_type,
     changed_payments.payment_installments,
     changed_payments.payment_value_brl,
     fx.brl_to_usd_rate,
+    -- True on weekends and holidays: the rate is the last one published before the purchase day.
+    fx.is_carried_forward AS is_fx_rate_carried_forward,
     ROUND(changed_payments.payment_value_brl * fx.brl_to_usd_rate, 2) AS payment_value_usd,
     changed_payments.row_updated_at AS updated_at
 FROM changed_payments

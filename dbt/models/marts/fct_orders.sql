@@ -86,6 +86,9 @@ SELECT
     orders.customer_id,
     id_map.customer_unique_id,
     customers.customer_sk,
+    -- True when the order is older than any address we know for the person, so the earliest
+    -- known address was assumed (dim_customers' 1900 stretch).
+    orders.purchased_at < customers.recorded_from AS is_customer_address_inferred,
     orders.order_status,
     orders.purchased_at,
     orders.purchase_date,
@@ -102,6 +105,8 @@ SELECT
     COALESCE(payment_totals.payment_count, 0) AS payment_count,
     COALESCE(payment_totals.payment_total_brl, 0) AS payment_total_brl,
     fx.brl_to_usd_rate,
+    -- True on weekends and holidays: the rate is the last one published before the purchase day.
+    fx.is_carried_forward AS is_fx_rate_carried_forward,
     ROUND(COALESCE(item_totals.items_price_brl + item_totals.freight_brl, 0) * fx.brl_to_usd_rate, 2) AS order_total_usd,
     ROUND(COALESCE(payment_totals.payment_total_brl, 0) * fx.brl_to_usd_rate, 2) AS payment_total_usd,
     reviews.review_id,

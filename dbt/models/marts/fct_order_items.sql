@@ -51,6 +51,9 @@ SELECT
     changed_items.customer_id,
     id_map.customer_unique_id,
     customers.customer_sk,
+    -- True when the order is older than any address we know for the person, so the earliest
+    -- known address was assumed (dim_customers' 1900 stretch).
+    changed_items.purchased_at < customers.recorded_from AS is_customer_address_inferred,
     changed_items.purchased_at,
     changed_items.purchase_date,
     changed_items.order_status,
@@ -59,6 +62,8 @@ SELECT
     changed_items.freight_value_brl,
     changed_items.price_brl + changed_items.freight_value_brl AS item_total_brl,
     fx.brl_to_usd_rate,
+    -- True on weekends and holidays: the rate is the last one published before the purchase day.
+    fx.is_carried_forward AS is_fx_rate_carried_forward,
     ROUND(changed_items.price_brl * fx.brl_to_usd_rate, 2) AS price_usd,
     ROUND(changed_items.freight_value_brl * fx.brl_to_usd_rate, 2) AS freight_value_usd,
     ROUND((changed_items.price_brl + changed_items.freight_value_brl) * fx.brl_to_usd_rate, 2) AS item_total_usd,
