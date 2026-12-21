@@ -144,13 +144,24 @@ How to operate and recover the platform.
 - **Likely cause:** `ROWCOUNT` was given an expression. Snowflake accepts only a literal number.
 - **Fix:** keep the literal in `dbt/macros/calendar_days.sql` and filter with WHERE.
 
+### Warning `accepted_values_fct_orders_is_customer_address_inferred` (WARN 1)
+- **What it means:** some orders are older than any address recorded for their customer, so the earliest known
+  address was assumed. `1` is the number of distinct failing values (`true`), not rows.
+- **How many:** `SELECT COUNT_IF(is_customer_address_inferred) FROM ANALYTICS.MARTS.FCT_ORDERS;` (13 on 2026-12-21).
+- **Fix:** none needed; it only grows if the snapshot misses moves. Run `make dbt-build` after every `make load-shop`.
+
 ### `dbt: No such option '--project-dir'`
 - **Likely cause:** the flag came before the command. It must follow it: `dbt build --project-dir dbt`.
 
 ## Backfills and reruns
 - **Rebuild the marts:** `make dbt-build FULL=1`. Safe at any time; it never touches the snapshot.
-- **Never drop `ANALYTICS.SNAPSHOTS.SNAP_CUSTOMERS`:** RAW.SHOP has only current addresses, so history
-  can't be rebuilt. Within 7 days of a mistake, `UNDROP TABLE` or Time Travel can restore it.
+- **Never drop anything in `ANALYTICS.SNAPSHOTS`:** neither `SNAP_CUSTOMERS` nor `INT_CUSTOMERS__PRE_SNAPSHOT_ADDRESSES`.
+  RAW.SHOP has only current addresses, so this history can't be rebuilt. `FULL=1` skips both on purpose.
+  Within 7 days of a mistake, `UNDROP TABLE` or Time Travel can restore them.
+- **Starting the history over on purpose** (for example after `make reset-pg` and `make load-shop FULL=1`):
+  drop both tables in SNAPSHOTS as TRANSFORMER, then `make dbt-build FULL=1`. The pre-snapshot addresses are
+  recomputed from whatever RAW holds at that moment, so do it before replaying any moves.
+- **Never build `int_customers__pre_snapshot_addresses` with `--empty`:** it would freeze an empty table.
 - **Reload a raw table from scratch:** `TRUNCATE TABLE` as LOADER, then `make load-raw`. TRUNCATE also
   clears COPY's memory of loaded files; `DELETE` does not.
 - **Files older than 64 days:** COPY's load history has expired, so it may skip them. Set

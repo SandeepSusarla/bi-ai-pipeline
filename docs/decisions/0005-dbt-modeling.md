@@ -30,6 +30,12 @@ customer dimension keeps address history that RAW does not keep.
   `address_valid_from` = MIN(updated_at) of the person's rows at the current address. It lives in its own
   schema, `ANALYTICS.SNAPSHOTS` (script 09), as a non-transient table. Facts store `customer_sk`, the version
   current at purchase, found with a point-in-time join.
+- **History before the snapshot, rebuilt once from RAW** (added 2026-12-21 after QA): each order has its own
+  customer_id row, so older addresses are still visible in RAW. `int_customers__pre_snapshot_addresses` finds
+  them with gaps-and-islands and is **frozen** after its first build (incremental that adds nothing,
+  `full_refresh: false`, in SNAPSHOTS), because later moves rewrite RAW. dim_customers chains these versions
+  in front of the snapshot's. Each person's earliest known version is stretched back to 1900, and facts flag
+  orders in that stretch with `is_customer_address_inferred`.
 - **Tests:** generic tests on every grain, relationship, status, score and amount; dbt_utils for composite
   keys and ranges; one singular test; three unit tests. dbt-expectations is not used: dbt_utils covered every
   case. A pytest check on the manifest enforces descriptions, prefixes, tests and exposures.
@@ -46,6 +52,10 @@ customer dimension keeps address history that RAW does not keep.
   as `dbt_valid_from`, so 2018 orders can't find their address.
 - **SCD2 hand-written in an incremental model:** full control, but we'd maintain the expire-and-insert logic
   that the snapshot already provides.
+- **Leave pre-snapshot orders on the stretched current address:** simplest, but QA showed 94 orders at a wrong
+  address that RAW could correct.
+- **Recompute the pre-snapshot history on every build:** always "fresh", but a replayed move rewrites the
+  person's rows, so history would vanish and fact rows already pointing at it would be orphaned.
 - **Snapshot in MARTS:** no new schema, but a `dbt run --full-refresh` or a careless `DROP` there would lose
   history that can't be rebuilt.
 - **Geolocation reduced in an intermediate model:** follows the "staging is 1:1" convention, but leaves a
@@ -56,8 +66,14 @@ customer dimension keeps address history that RAW does not keep.
 - Deletes in the source are not caught by the incremental facts. The shop never deletes; `make dbt-build FULL=1` rebuilds.
 - A row whose `updated_at` is more than 3 days older than the newest row in a fact is missed. Raise
   `lookback_days` or rebuild with `FULL=1`.
-- Address history starts at the first snapshot (2026-12-21, one version per person). Moves already collapsed in
-  RAW.SHOP before then are lost; each person's first version is stretched back to 1900.
+- Address history: the snapshot records from 2026-12-21; before that, 89 older addresses (88 people) were
+  recovered from RAW. QA before this fix found 107 orders that matched only through the 1900 stretch, 94 of them
+  at the wrong address. After it: 13 orders are flagged `is_customer_address_inferred`. Those people were moved by
+  the replay before the snapshot began, so RAW no longer has their old address.
+- Known limitation: an address that goes A → B → A before the snapshot began is recorded as A throughout, because
+  the snapshot's first version starts at the first A. Two orders are affected, both apparent typos (one zip digit;
+  Guará vs Brasília). Fixing them would mean editing snapshot versions.
+- `int_customers__pre_snapshot_addresses` must never be dropped. `make dbt-build FULL=1` skips it on purpose.
 - Snapshots must run after every shop load, or intermediate moves are missed. Phase 5's DAG does this.
 - Marts are transient (no Fail-safe), which is cheaper; they can always be rebuilt from RAW.
 - The dimension tables are rebuilt on every run; Power BI sees them replaced atomically.

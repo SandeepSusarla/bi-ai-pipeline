@@ -156,3 +156,19 @@ Compiled SQL for every pattern, next to the hand-written version: [dbt-patterns.
 - **generate_schema_name:** dbt names schemas `<target>_<custom>` by default; our override uses the custom name exactly. https://docs.getdbt.com/docs/build/custom-schemas
 - **persist_docs:** writes YAML descriptions into Snowflake `COMMENT`s, which Power BI and the ask-data app can read. https://docs.getdbt.com/reference/resource-configs/persist_docs
 - **Exposures:** record who uses which models; `dbt ls --select +exposure:power_bi_sales` lists all a dashboard depends on. https://docs.getdbt.com/docs/build/exposures
+
+### QA: "zero missing keys" can be hiding a fill
+- **Lesson:** a passing `not_null` / `relationships` test says nothing about **why** it passes. Our zero missing
+  customer keys were partly produced by the 1900 stretch, and 94 of those orders got the wrong address.
+- **How to check:** list every place SQL can drop rows (inner joins, QUALIFY, WHERE) or fill values (COALESCE,
+  defaults, stretched validity) and measure each against RAW. Then flag fills in a column
+  (`is_customer_address_inferred`, `is_fx_rate_carried_forward`) so consumers can see them.
+
+### Gaps and islands; a frozen incremental model
+- **Concept:** `LAG()` over each person's rows marks where the address changes; each change starts a version.
+- **Frozen model:** `materialized='incremental'` + `{% if is_incremental() %} AND FALSE {% endif %}` + `full_refresh=false`
+  is computed once and never again, a hand-made snapshot for history that can't be recomputed.
+- **Unit-testing an incremental model:** dbt requires `overrides: macros: {is_incremental: true|false}`, and in
+  incremental mode an input for `this`. Give `this` as `format: sql` with typed columns; otherwise dbt reads the
+  types from the real table, which doesn't exist on a first build.
+- **Docs:** https://docs.getdbt.com/reference/resource-configs/full_refresh · https://docs.getdbt.com/docs/build/unit-tests

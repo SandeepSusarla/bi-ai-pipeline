@@ -81,9 +81,13 @@ Agreements between data producers and consumers. One section per published datas
   - Payment amounts are only in fct_payments and as an order total in fct_orders. Never sum payments over items.
   - An order with several reviews shows the latest one (`review_count` says how many).
   - A customer is a person (`customer_unique_id`), not a `customer_id`. `customer_sk` is their address at purchase.
-  - Address history starts on 2026-12-21; each person's first version is stretched back to 1900.
+  - Address history: snapshot from 2026-12-21; earlier addresses rebuilt once from RAW (`version_source`).
+    Each person's earliest known version is stretched back to 1900; orders in that stretch have
+    `is_customer_address_inferred = true` (13 orders at the time of writing).
+  - `is_fx_rate_carried_forward = true` means the purchase day had no ECB rate (weekend or holiday): about 24% of items.
   - Rows deleted in the source stay in the facts until a full refresh.
-- **Known warnings (not failures):** about 775 orders have no items; 1 order has no payment.
+- **Known warnings (not failures):** about 775 orders have no items; 1 order has no payment; a few orders have an
+  inferred customer address. Two orders whose address went A → B → A before the snapshot show A.
 - **PII:** city, state, zip prefix and coordinates are quasi-identifiers; they will be generalised in SHARE (Phase 6).
 - **Change policy:** a renamed or removed column is a breaking change: record it in a decision and update both exposures first.
 

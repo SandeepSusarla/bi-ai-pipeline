@@ -314,8 +314,46 @@ LEFT JOIN ANALYTICS.MARTS.dim_customers AS customers
 - This is the `BETWEEN eff_date AND end_date` lookup you did for every SCD2 key lookup in Informatica.
   It's half-open (`>=` and `<`), so a purchase at the exact moment of a move matches one version, not two.
 - `dbt_valid_to_current: '9999-12-31'` means current rows aren't NULL, so there's no `COALESCE` here.
-- dim_customers stretches each person's **first** version back to 1900, so orders placed before the snapshot
-  began still find an address.
+- dim_customers stretches each person's **earliest known** version back to 1900, so every order finds a
+  version. The facts flag orders that land in the stretch: `purchased_at < recorded_from` gives
+  `is_customer_address_inferred`.
+
+### History from before the snapshot: gaps and islands, built once
+
+The snapshot only knows addresses from its first run on. But every order has its own customer_id row, and that
+row kept the address given with the order. So RAW still shows older addresses for people whose rows disagree.
+`int_customers__pre_snapshot_addresses` recovers them:
+
+```sql
+rows_in_order AS (
+    SELECT ..., zip || '|' || city || '|' || state AS address_key,
+           LAG(zip || '|' || city || '|' || state) OVER (
+               PARTITION BY customer_unique_id ORDER BY created_at, customer_id) AS previous_address_key
+    FROM customers
+),
+islands AS (                      -- a new version wherever the address changes
+    SELECT * FROM rows_in_order
+    WHERE previous_address_key IS NULL OR address_key <> previous_address_key
+)
+SELECT ... islands.created_at AS recorded_from
+FROM islands JOIN first_version USING (customer_unique_id)
+WHERE islands.created_at < first_version.captured_from          -- before the snapshot began
+  AND islands.address_key <> <first_version's address>          -- not a row rewritten by a move
+```
+
+- **Compared to what I know:** the classic Oracle "gaps and islands" (`LAG` to mark change points). In
+  Informatica: an Expression with variable ports holding the previous row's value, after a Sorter.
+- **Why it's frozen:** a replayed move rewrites all the person's rows, so recomputing later would lose this
+  history (or invent some). The model is incremental and adds nothing after its first build
+  (`{% if is_incremental() %} AND FALSE {% endif %}`), and `full_refresh: false` makes `--full-refresh` skip it.
+  It lives in SNAPSHOTS for the same reason the snapshot does.
+- **Chaining in dim_customers:** seeded and snapshot versions are `UNION ALL`ed. A seeded version ends where
+  the next begins (`LEAD(recorded_from)`); snapshot versions keep `dbt_valid_to`. The test
+  `valid_from < valid_to` and the unit test `dim_customers_chains_seeded_and_snapshot_versions` guard against
+  overlaps, which would fan out the facts.
+- **Effect (QA, 2026-12-21):** orders that matched only through the 1900 stretch went from 107 (94 at a wrong
+  address that RAW could correct) to 13 flagged ones, whose earlier address was overwritten in RAW by a replayed
+  move. Two orders with an A → B → A address (both apparent typos) still show A.
 
 **How `customer_id` maps to `customer_unique_id`:**
 
