@@ -1,0 +1,46 @@
+# dbt project for the BI AI pipeline. Run it with make (see the Makefile), which loads .env.
+# Docs: https://docs.getdbt.com/reference/dbt_project.yml
+name: bi_ai_pipeline
+version: "1.0.0"
+profile: bi_ai_pipeline
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+test-paths: ["tests"]
+target-path: target
+clean-targets: [target, dbt_packages]
+
+vars:
+  # Incremental facts re-read rows whose updated_at is up to this many days before the newest
+  # updated_at already in the table, so rows that arrive late are not missed.
+  lookback_days: 3
+  # dim_date and the daily exchange rates cover these days. Shipping limits run to 2020-04.
+  calendar_start: "2016-01-01"
+  calendar_end: "2020-12-31"
+
+models:
+  bi_ai_pipeline:
+    # generate_schema_name (macros/) makes these the exact schema names.
+    staging:
+      +schema: STAGING
+      +materialized: view
+    intermediate:
+      +schema: INTERMEDIATE
+      +materialized: view
+    marts:
+      +schema: MARTS
+      +materialized: table
+      # Write descriptions into Snowflake COMMENTs, where Power BI and the ask-data app see them.
+      +persist_docs:
+        relation: true
+        columns: true
+
+snapshots:
+  bi_ai_pipeline:
+    +schema: SNAPSHOTS
+    # A snapshot can't be rebuilt from RAW, so keep Snowflake's 7-day Fail-safe (not transient).
+    +transient: false
+    +persist_docs:
+      relation: true
+      columns: true

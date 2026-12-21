@@ -1,0 +1,23 @@
+# Connection settings. No secrets here: every value comes from an environment variable,
+# which `make dbt-*` loads from .env (uv run --env-file .env).
+# Docs: https://docs.getdbt.com/docs/core/connect-data-platform/snowflake-setup
+bi_ai_pipeline:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      # .env's SNOWFLAKE_ROLE is LOADER for the loaders; dbt always builds as TRANSFORMER.
+      role: "{{ env_var('DBT_SNOWFLAKE_ROLE', 'TRANSFORMER') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE') }}"
+      authenticator: snowflake_jwt
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH') }}"
+      # Empty means the key is not encrypted.
+      private_key_passphrase: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PASSPHRASE', '') }}"
+      database: ANALYTICS
+      # Only used by a model with no +schema; every folder sets one.
+      schema: STAGING
+      threads: 4
+      client_session_keep_alive: false
+      query_tag: dbt

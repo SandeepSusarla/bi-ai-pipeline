@@ -1,0 +1,15 @@
+# Lints the dbt models. Settings not listed here come from the repo's .sqlfluff.
+#
+# Jinja templater, not the dbt templater: the dbt templater opens a Snowflake connection while it
+# compiles, and CI has no Snowflake access. apply_dbt_builtins gives stand-ins for ref, source,
+# var, this and is_incremental (always true, so the incremental branches are the ones linted).
+# Docs: https://docs.sqlfluff.com/en/stable/configuration/templating/jinja.html
+[sqlfluff]
+templater = jinja
+# ST06 wants plain columns before calculated ones; our models order columns as keys, then
+# attributes, then measures, which reads better in the docs and in Power BI.
+exclude_rules = LT05, ST06
+
+[sqlfluff:templater:jinja]
+apply_dbt_builtins = True
+load_macros_from_path = macros

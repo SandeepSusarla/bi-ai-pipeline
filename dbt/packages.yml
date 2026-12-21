@@ -1,0 +1,4 @@
+# Docs: https://hub.getdbt.com/dbt-labs/dbt_utils/latest/
+packages:
+  - package: dbt-labs/dbt_utils
+    version: 1.4.2

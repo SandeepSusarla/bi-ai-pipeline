@@ -1,4 +1,4 @@
-.PHONY: help install up down test lint load-pg reset-pg replay fx profile review-history upload-s3 load-raw load-shop load-fx tf-plan
+.PHONY: help install up down test lint load-pg reset-pg replay fx profile review-history upload-s3 load-raw load-shop load-fx tf-plan dbt-deps dbt-parse dbt-lint dbt-build dbt-snapshot dbt-freshness dbt-docs
 
 help:  ## Show available commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -54,3 +54,33 @@ load-fx:  ## Load new BRL->USD rates into Snowflake RAW.FX (END=YYYY-MM-DD to st
 tf-plan:  ## Show what Terraform would change in AWS (changes nothing)
 	terraform -chdir=infra/aws init -input=false
 	terraform -chdir=infra/aws plan
+
+# dbt reads no .env of its own, so uv loads it. DBT_OFFLINE fills the profile with dummy values for
+# commands that never connect (parse, lint): no .env or Snowflake needed, as in CI.
+DBT = uv run --env-file .env dbt
+# Flags go after the dbt command (dbt build --project-dir ...), not before it.
+DBT_DIRS = --project-dir dbt --profiles-dir dbt
+DBT_OFFLINE = SNOWFLAKE_ACCOUNT=offline SNOWFLAKE_USER=offline SNOWFLAKE_WAREHOUSE=offline \
+	SNOWFLAKE_PRIVATE_KEY_PATH=/dev/null DBT_SEND_ANONYMOUS_USAGE_STATS=false
+
+dbt-deps:  ## Install dbt packages (dbt_utils) into dbt/dbt_packages
+	$(DBT_OFFLINE) uv run dbt deps $(DBT_DIRS)
+
+dbt-parse: dbt-deps  ## Check the dbt project compiles (no Snowflake)
+	$(DBT_OFFLINE) uv run dbt parse $(DBT_DIRS) --no-partial-parse
+
+dbt-lint:  ## Lint the dbt models with sqlfluff (no Snowflake)
+	cd dbt && uv run sqlfluff lint models macros
+
+dbt-build: dbt-deps  ## Build and test everything in Snowflake (SELECT=... to narrow, FULL=1 to rebuild facts)
+	$(DBT) build $(DBT_DIRS) $(if $(SELECT),--select $(SELECT)) $(if $(FULL),--full-refresh)
+
+dbt-snapshot: dbt-deps  ## Record new customer address versions only
+	$(DBT) snapshot $(DBT_DIRS)
+
+dbt-freshness:  ## Check when RAW was last loaded
+	$(DBT) source freshness $(DBT_DIRS)
+
+dbt-docs: dbt-deps  ## Generate the docs site and serve it on http://localhost:8080
+	$(DBT) docs generate $(DBT_DIRS)
+	$(DBT) docs serve $(DBT_DIRS) --port 8080
