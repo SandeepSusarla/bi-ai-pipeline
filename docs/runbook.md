@@ -49,7 +49,8 @@ How to operate and recover the platform.
 | Check the project without Snowflake | `make dbt-parse && make dbt-lint` (what CI runs) |
 | See the SQL dbt ran | `dbt/target/run/` (DDL and MERGEs), `dbt/target/compiled/` (SELECTs), `dbt/logs/dbt.log` |
 | Look at a failed test's rows | copy the SQL from `dbt/target/compiled/.../<test>.sql` into Snowsight |
-| Order of a daily run | `make load-shop`, `make load-fx`, `make upload-s3 && make load-raw`, then `make dbt-build` |
+| Check the marts against RAW | `make qa` (21 checks: rows, money, people, missing keys; INFO lines show allowed fills). Exits 1 on a FAIL |
+| Order of a daily run | `make load-shop`, `make load-fx`, `make upload-s3 && make load-raw`, then `make dbt-build`, then `make qa` |
 
 ## Scheduled jobs
 <!-- DAG name | schedule | what it does | owner -->
@@ -149,6 +150,13 @@ How to operate and recover the platform.
   address was assumed. `1` is the number of distinct failing values (`true`), not rows.
 - **How many:** `SELECT COUNT_IF(is_customer_address_inferred) FROM ANALYTICS.MARTS.FCT_ORDERS;` (13 on 2026-12-21).
 - **Fix:** none needed; it only grows if the snapshot misses moves. Run `make dbt-build` after every `make load-shop`.
+
+### `make qa` fails on "marts built after the last RAW.SHOP load"
+- **Likely cause:** RAW was loaded after the last `make dbt-build`, so the other checks would compare old marts with new RAW.
+- **Fix:** `make dbt-build`, then `make qa` again.
+
+### Another `make qa` check FAILs
+- **Fix:** read the check's SQL in `tests/qa/phase4_checks.py`, run it in Snowsight, and find the rows behind the difference before changing any model.
 
 ### `dbt: No such option '--project-dir'`
 - **Likely cause:** the flag came before the command. It must follow it: `dbt build --project-dir dbt`.

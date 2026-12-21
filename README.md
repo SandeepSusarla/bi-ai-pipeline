@@ -102,6 +102,7 @@ Then build the models with dbt (as TRANSFORMER, into `ANALYTICS`):
 make dbt-build                # staging -> snapshot -> marts, with every test (~30 s on XSMALL)
 make dbt-freshness            # when was RAW last loaded?
 make dbt-docs                 # docs site and lineage on http://localhost:8080
+make qa                       # marts vs RAW: rows, money, people, missing keys
 ```
 
 How the models work, with the SQL they compile to: [docs/dbt-patterns.md](docs/dbt-patterns.md).
@@ -142,6 +143,7 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 | `make dbt-freshness` | Check when RAW was last loaded                 |
 | `make dbt-docs` | Generate and serve the dbt docs site                |
 | `make dbt-parse` / `make dbt-lint` | Check dbt without Snowflake (as CI does) |
+| `make qa` | Check the marts against RAW in Snowflake (after `make dbt-build`) |
 
 ## Repository layout
 

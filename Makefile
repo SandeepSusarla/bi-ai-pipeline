@@ -1,4 +1,4 @@
-.PHONY: help install up down test lint load-pg reset-pg replay fx profile review-history upload-s3 load-raw load-shop load-fx tf-plan dbt-deps dbt-parse dbt-lint dbt-build dbt-snapshot dbt-freshness dbt-docs
+.PHONY: help install up down test lint load-pg reset-pg replay fx profile review-history upload-s3 load-raw load-shop load-fx tf-plan dbt-deps dbt-parse dbt-lint dbt-build dbt-snapshot dbt-freshness dbt-docs qa
 
 help:  ## Show available commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -84,3 +84,6 @@ dbt-freshness:  ## Check when RAW was last loaded
 dbt-docs: dbt-deps  ## Generate the docs site and serve it on http://localhost:8080
 	$(DBT) docs generate $(DBT_DIRS)
 	$(DBT) docs serve $(DBT_DIRS) --port 8080
+
+qa:  ## Check the marts against RAW in Snowflake (run after dbt-build); fails on any mismatch
+	uv run python -m tests.qa.phase4_checks
