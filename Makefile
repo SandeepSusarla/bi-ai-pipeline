@@ -1,7 +1,7 @@
-.PHONY: help install up down test lint load-pg reset-pg replay fx profile review-history upload-s3 load-raw load-shop load-fx tf-plan dbt-deps dbt-parse dbt-lint dbt-build dbt-snapshot dbt-freshness dbt-docs qa
+.PHONY: help install up down test lint load-pg reset-pg replay fx profile review-history upload-s3 load-raw load-shop load-fx tf-plan dbt-deps dbt-parse dbt-lint dbt-build dbt-snapshot dbt-freshness dbt-docs qa airflow-prepare airflow-up airflow-down airflow-parse
 
 help:  ## Show available commands
-	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
 
 install:  ## Install Python deps and git hooks
 	uv sync
@@ -81,9 +81,28 @@ dbt-snapshot: dbt-deps  ## Record new customer address versions only
 dbt-freshness:  ## Check when RAW was last loaded
 	$(DBT) source freshness $(DBT_DIRS)
 
-dbt-docs: dbt-deps  ## Generate the docs site and serve it on http://localhost:8080
+dbt-docs: dbt-deps  ## Generate the docs site and serve it on http://localhost:8081
 	$(DBT) docs generate $(DBT_DIRS)
-	$(DBT) docs serve $(DBT_DIRS) --port 8080
+	$(DBT) docs serve $(DBT_DIRS) --port 8081
 
 qa:  ## Check the marts against RAW in Snowflake (run after dbt-build); fails on any mismatch
 	uv run python -m tests.qa.phase4_checks
+
+# Astro commands run inside airflow/. HOST_UID makes the containers run as you (see the Dockerfile).
+ASTRO = cd airflow && HOST_UID=$$(id -u) astro dev
+
+airflow-prepare: dbt-parse  ## Copy what the Airflow image needs into airflow/ (gitignored copies)
+	cp pyproject.toml uv.lock airflow/
+	rm -rf airflow/.build && mkdir -p airflow/.build/dbt/target airflow/failures landing/reviews
+	cp -r dbt/dbt_project.yml dbt/profiles.yml dbt/models dbt/snapshots dbt/macros dbt/tests airflow/.build/dbt/
+	cp dbt/target/manifest.json airflow/.build/dbt/target/
+
+airflow-up: up airflow-prepare  ## Build and start Airflow on http://localhost:8080 (DAGs start paused)
+	uv run --env-file .env -- sh -c '$(ASTRO) start --env ../.env --no-browser --no-proxy --wait 5m'
+
+airflow-down:  ## Stop Airflow (run history stays in its database)
+	$(ASTRO) stop
+
+airflow-parse: airflow-prepare  ## Import every DAG and run the DAG tests in Docker (no Snowflake, no .env)
+	$(ASTRO) parse
+	$(ASTRO) pytest

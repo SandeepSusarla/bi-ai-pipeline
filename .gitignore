@@ -24,7 +24,17 @@ dbt/.user.yml
 
 # --- Airflow / Astro ---
 airflow/logs/
-airflow/.astro/
+airflow/.astro/*
+!airflow/.astro/config.yaml
+!airflow/.astro/dag_integrity_exceptions.txt
+!airflow/.astro/test_dag_integrity_default.py
+# Copies made by `make airflow-prepare`
+airflow/pyproject.toml
+airflow/uv.lock
+airflow/.build/
+# Failure reports for the triage agent
+airflow/failures/*
+!airflow/failures/.gitkeep
 airflow_settings.yaml
 
 # --- dlt ---

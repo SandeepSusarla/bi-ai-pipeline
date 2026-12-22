@@ -1,0 +1,5 @@
+project:
+  name: bi-ai-pipeline
+# Airflow's own metadata database. 5432 on this machine belongs to the shop's PostgreSQL.
+postgres:
+  port: "5433"

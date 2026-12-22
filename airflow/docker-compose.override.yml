@@ -1,0 +1,49 @@
+# Merged into the compose file that the Astro CLI generates. Start it with `make airflow-up`,
+# which loads ../.env first (for AIRFLOW_SNOWFLAKE_KEY_FILE below).
+# Docs: https://www.astronomer.io/docs/astro/cli/customize-local-environment
+
+x-airflow: &airflow
+  user: "${HOST_UID:-1000}:0"
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  environment: &environment
+    HOME: /home/pipeline
+    # The shop's PostgreSQL, through its published port. Not by service name: Airflow's own
+    # database is also called "postgres".
+    POSTGRES_HOST: host.docker.internal
+    # Same settings as .env, but with paths inside the container.
+    SNOWFLAKE_PRIVATE_KEY_PATH: /opt/secrets/snowflake/${AIRFLOW_SNOWFLAKE_KEY_FILE:?Add it to .env, see .env.example}
+    AWS_SHARED_CREDENTIALS_FILE: /opt/secrets/aws/credentials
+    AWS_CONFIG_FILE: /opt/secrets/aws/config
+    # The FileSensor's connection: paths start at /.
+    AIRFLOW_CONN_FS_DEFAULT: '{"conn_type": "fs", "extra": {"path": "/"}}'
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "True"
+    AIRFLOW__API__WORKERS: "1"
+    AIRFLOW__COSMOS__ENABLE_TELEMETRY: "False"
+    DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+    PYTHONDONTWRITEBYTECODE: "1"
+
+services:
+  # LocalExecutor: tasks run inside the scheduler container.
+  scheduler:
+    <<: *airflow
+    volumes: &volumes
+      - ../ingestion:/opt/pipeline/ingestion:ro
+      - ../dbt:/opt/pipeline/dbt:ro
+      - ../data:/opt/pipeline/data:ro
+      - ../tests/qa:/opt/pipeline/tests/qa:ro
+      - ../landing:/opt/pipeline/landing
+      - ./failures:/opt/pipeline/failures
+      - ${HOME}/.snowflake:/opt/secrets/snowflake:ro
+      - ${HOME}/.aws:/opt/secrets/aws:ro
+
+  # Imports the DAG files, so it needs the dbt manifest too.
+  dag-processor:
+    <<: *airflow
+    volumes: *volumes
+
+  api-server:
+    <<: *airflow
+
+  triggerer:
+    <<: *airflow

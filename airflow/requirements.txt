@@ -1,0 +1,2 @@
+# Airflow-side packages only. dbt, dlt and the loaders come from ../uv.lock (see Dockerfile).
+astronomer-cosmos==1.16.1
