@@ -6,7 +6,11 @@ sources:
     database: RAW
     schema: FX
     config:
-      loaded_at_field: "TO_TIMESTAMP_LTZ(SPLIT_PART(_dlt_load_id, '.', 1)::NUMBER)"
+      # When load_fx last succeeded, not when the newest row arrived: a run that finds no new rate
+      # adds no row, but the feed was still checked.
+      loaded_at_query: >
+        SELECT MAX(ended_at) FROM RAW.AUDIT.PIPELINE_RUNS
+        WHERE pipeline_name = 'fx' AND status = 'SUCCEEDED'
       freshness:
         warn_after: {count: 26, period: hour}
         error_after: {count: 50, period: hour}
