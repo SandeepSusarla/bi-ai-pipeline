@@ -14,6 +14,7 @@ from pathlib import Path
 FAILURES_DIR = Path("/opt/pipeline/failures")
 LOGS_DIR = Path("/usr/local/airflow/logs")
 LOG_LINES = 150
+SHOP_DAY_TASKS = ("get_shop_day", "claim_shop_day")  # one in each DAG
 SECRET_SETTINGS = ("PASSWORD", "PASSPHRASE", "API_KEY", "SECRET", "TOKEN")
 
 
@@ -37,6 +38,11 @@ def log_tail(path: Path) -> list[str]:
     return mask_secrets(path.read_text(errors="replace")).splitlines()[-LOG_LINES:]
 
 
+def shop_day(ti) -> str | None:
+    """The day being processed, left by the run's first task. None if that task itself failed."""
+    return next((day for t in SHOP_DAY_TASKS if (day := ti.xcom_pull(task_ids=t))), None)
+
+
 def build_report(context: dict) -> dict:
     ti = context["ti"]
     error = context.get("exception")
@@ -47,6 +53,7 @@ def build_report(context: dict) -> dict:
         "dag_id": ti.dag_id,
         "task_id": ti.task_id,
         "run_id": ti.run_id,
+        "shop_day": shop_day(ti),
         "attempt": ti.try_number,
         "error_type": type(error).__name__,
         "error": mask_secrets(str(error)),

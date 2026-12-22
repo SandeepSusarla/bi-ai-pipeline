@@ -106,7 +106,13 @@ def test_failure_report_has_the_log_and_no_secrets(tmp_path, monkeypatch):
     monkeypatch.setattr(failure_report, "LOGS_DIR", tmp_path / "logs")
     monkeypatch.setenv("POSTGRES_PASSWORD", "hunter22")
     (tmp_path / "failures").mkdir()
-    ti = SimpleNamespace(dag_id="d", run_id="manual__1", task_id="load_shop", try_number=3)
+    ti = SimpleNamespace(
+        dag_id="d",
+        run_id="manual__1",
+        task_id="load_shop",
+        try_number=3,
+        xcom_pull=lambda task_ids: "2018-01-11" if task_ids == "get_shop_day" else None,
+    )
     log = failure_report.log_file(ti)
     log.parent.mkdir(parents=True)
     log.write_text("connecting with hunter22\nboom\n")
@@ -116,6 +122,7 @@ def test_failure_report_has_the_log_and_no_secrets(tmp_path, monkeypatch):
     text = next((tmp_path / "failures").glob("*.json")).read_text()
     report = json.loads(text)
     assert "hunter22" not in text
+    assert report["shop_day"] == "2018-01-11"
     assert report["error"] == "bad: ***"
     assert report["log_tail"] == ["connecting with ***", "boom"]
     assert (report["task_id"], report["attempt"]) == ("load_shop", 3)
