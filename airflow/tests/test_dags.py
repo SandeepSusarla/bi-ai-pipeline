@@ -1,0 +1,121 @@
+"""DAG structure tests. They run inside the Airflow image: make airflow-parse."""
+
+import json
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
+from airflow.models import DagBag
+
+from include import failure_report
+
+MODELS = [
+    node["name"]
+    for node in json.load(open("/opt/pipeline/dbt/target/manifest.json"))["nodes"].values()
+    if node["resource_type"] in ("model", "snapshot")
+]
+
+
+@pytest.fixture(scope="module")
+def dagbag():
+    return DagBag("/usr/local/airflow/dags", include_examples=False)
+
+
+@pytest.fixture(scope="module")
+def simulate(dagbag):
+    return dagbag.dags["simulate_shop_day"]
+
+
+@pytest.fixture(scope="module")
+def daily(dagbag):
+    return dagbag.dags["daily_pipeline"]
+
+
+def all_upstream(dag, task_id):
+    return dag.get_task(task_id).get_flat_relative_ids(upstream=True)
+
+
+def dbt_task(dag, name):
+    """The task that builds a model or snapshot: dbt.<name>.run, dbt.<name>.snapshot, ..."""
+    kinds = ("run", "snapshot")
+    found = [
+        t
+        for t in dag.task_ids
+        if t in [f"dbt.{name}.{k}" for k in kinds] + [f"dbt.{name}_{k}" for k in kinds]
+    ]
+    assert len(found) == 1, f"{name}: {found}"
+    return found[0]
+
+
+def test_every_dag_imports(dagbag):
+    assert dagbag.import_errors == {}
+    assert set(dagbag.dags) == {"simulate_shop_day", "daily_pipeline"}
+
+
+@pytest.mark.parametrize("dag_id", ["simulate_shop_day", "daily_pipeline"])
+def test_operating_rules(dagbag, dag_id):
+    dag = dagbag.dags[dag_id]
+    assert dag.catchup is False
+    assert dag.max_active_runs == 1
+    for task in dag.tasks:
+        assert task.retries == (0 if task.task_id == "qa" else 2), task.task_id
+        assert task.retry_delay == timedelta(minutes=2), task.task_id
+        assert task.execution_timeout == timedelta(minutes=15), task.task_id
+        assert task.has_on_failure_callback, task.task_id
+
+
+def test_simulate_shop_day(simulate):
+    assert simulate.schedule == "@daily"
+    assert set(simulate.task_ids) == {"claim_shop_day", "replay_shop_day", "announce_shop_day"}
+    assert all_upstream(simulate, "announce_shop_day") == {"claim_shop_day", "replay_shop_day"}
+    assert [a.name for a in simulate.get_task("announce_shop_day").outlets] == ["shop_day"]
+
+
+def test_daily_pipeline_is_triggered_by_the_asset(daily):
+    assert [asset.name for asset in daily.schedule] == ["shop_day"]
+
+
+def test_loads_run_in_parallel_between_sensor_and_load_raw(daily):
+    loads = {"load_shop", "load_fx", "upload_s3"}
+    assert daily.get_task("wait_for_reviews").upstream_task_ids == {"get_shop_day"}
+    for load in loads:
+        assert daily.get_task(load).upstream_task_ids == {"wait_for_reviews"}
+    assert daily.get_task("load_raw").upstream_task_ids == loads
+
+
+def test_every_model_has_a_task_after_load_raw(daily):
+    for name in MODELS:
+        assert "load_raw" in all_upstream(daily, dbt_task(daily, name)), name
+
+
+def test_snapshot_runs_before_dim_customers(daily):
+    upstream = all_upstream(daily, dbt_task(daily, "dim_customers"))
+    assert dbt_task(daily, "snap_customers") in upstream
+
+
+def test_qa_waits_for_every_dbt_task_then_freshness_then_complete(daily):
+    dbt_tasks = {t for t in daily.task_ids if t.startswith("dbt.")}
+    assert any(t.endswith("test") for t in dbt_tasks)
+    assert dbt_tasks <= all_upstream(daily, "qa")
+    assert daily.get_task("source_freshness").upstream_task_ids == {"qa"}
+    assert daily.get_task("complete_shop_day").upstream_task_ids == {"source_freshness"}
+
+
+def test_failure_report_has_the_log_and_no_secrets(tmp_path, monkeypatch):
+    monkeypatch.setattr(failure_report, "FAILURES_DIR", tmp_path / "failures")
+    monkeypatch.setattr(failure_report, "LOGS_DIR", tmp_path / "logs")
+    monkeypatch.setenv("POSTGRES_PASSWORD", "hunter22")
+    (tmp_path / "failures").mkdir()
+    ti = SimpleNamespace(dag_id="d", run_id="manual__1", task_id="load_shop", try_number=3)
+    log = failure_report.log_file(ti)
+    log.parent.mkdir(parents=True)
+    log.write_text("connecting with hunter22\nboom\n")
+
+    failure_report.record_failure({"ti": ti, "exception": RuntimeError("bad: hunter22")})
+
+    text = next((tmp_path / "failures").glob("*.json")).read_text()
+    report = json.loads(text)
+    assert "hunter22" not in text
+    assert report["error"] == "bad: ***"
+    assert report["log_tail"] == ["connecting with ***", "boom"]
+    assert (report["task_id"], report["attempt"]) == ("load_shop", 3)
