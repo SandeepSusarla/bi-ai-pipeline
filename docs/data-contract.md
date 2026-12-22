@@ -60,7 +60,7 @@ Agreements between data producers and consumers. One section per published datas
 ## Published: ANALYTICS.MARTS (star schema)
 - **Owner:** dbt project `dbt/` (role TRANSFORMER)
 - **Consumers:** Power BI (exposure `power_bi_sales`), ask-data app (exposure `ask_data_app`), both as REPORTER
-- **Refresh:** after every load, `make dbt-build` (Phase 5: Airflow). Facts are incremental; dimensions are rebuilt.
+- **Refresh:** after every load, `make dbt-build` (Airflow's `daily_pipeline` does this). Facts are incremental; dimensions are rebuilt.
 - **Column descriptions:** in `dbt/models/marts/_marts__models.yml`, also written to Snowflake `COMMENT`s.
 - **Currency:** amounts end in `_brl` or `_usd`. USD uses the latest ECB rate on or before the purchase date.
 

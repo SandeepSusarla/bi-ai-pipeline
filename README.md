@@ -101,9 +101,20 @@ Then build the models with dbt (as TRANSFORMER, into `ANALYTICS`):
 ```bash
 make dbt-build                # staging -> snapshot -> marts, with every test (~30 s on XSMALL)
 make dbt-freshness            # when was RAW last loaded?
-make dbt-docs                 # docs site and lineage on http://localhost:8080
+make dbt-docs                 # docs site and lineage on http://localhost:8081
 make qa                       # marts vs RAW: rows, money, people, missing keys
 ```
+
+Or let Airflow do all of it. Prerequisite: the [Astro CLI](https://www.astronomer.io/docs/astro/cli/install-cli), and
+`AIRFLOW_SNOWFLAKE_KEY_FILE` in `.env` (the key's file name in `~/.snowflake`):
+
+```bash
+make airflow-parse            # import the DAGs and run their tests in Docker (no cloud access)
+make airflow-up               # build and start Airflow: http://localhost:8080, DAGs paused
+```
+
+Unpause both DAGs in the UI, then trigger `simulate_shop_day`. It replays the next shop day, and `daily_pipeline`
+follows by itself. How to run it and what to do when a task fails: [runbook](docs/runbook.md#scheduled-jobs).
 
 How the models work, with the SQL they compile to: [docs/dbt-patterns.md](docs/dbt-patterns.md).
 
@@ -143,6 +154,8 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 | `make dbt-freshness` | Check when RAW was last loaded                 |
 | `make dbt-docs` | Generate and serve the dbt docs site                |
 | `make dbt-parse` / `make dbt-lint` | Check dbt without Snowflake (as CI does) |
+| `make airflow-up` / `make airflow-down` | Build and start Airflow on http://localhost:8080 / stop it |
+| `make airflow-parse` | Import every DAG and run the DAG tests in Docker |
 | `make qa` | Check the marts against RAW in Snowflake (after `make dbt-build`) |
 
 ## Repository layout
@@ -153,7 +166,7 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 | `infra/snowflake/`  | Databases, roles, warehouses, stages (SQL)      |
 | `infra/aws/`        | S3 bucket, IAM role for the storage integration |
 | `dbt/`              | dbt project: sources, staging, intermediate, snapshot, marts, tests, exposures |
-| `airflow/`          | Astro project, DAGs, Cosmos                     |
+| `airflow/`          | Astro project: image, two DAGs, failure reports, DAG tests |
 | `apps/ask_data/`    | Streamlit app answering questions with Claude   |
 | `agents/triage/`    | Agent that explains pipeline failures           |
 | `powerbi/`          | Power BI report files                           |

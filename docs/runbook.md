@@ -45,7 +45,7 @@ How to operate and recover the platform.
 | Rebuild the incremental facts from scratch | `make dbt-build FULL=1` (also after deletes or a change of `lookback_days`) |
 | Record new customer address versions only | `make dbt-snapshot` |
 | Was RAW loaded recently? | `make dbt-freshness` (warn after 26 h, error after 50 h) |
-| Browse models, columns and lineage | `make dbt-docs`, then open http://localhost:8080 |
+| Browse models, columns and lineage | `make dbt-docs`, then open http://localhost:8081 |
 | Check the project without Snowflake | `make dbt-parse && make dbt-lint` (what CI runs) |
 | See the SQL dbt ran | `dbt/target/run/` (DDL and MERGEs), `dbt/target/compiled/` (SELECTs), `dbt/logs/dbt.log` |
 | Look at a failed test's rows | copy the SQL from `dbt/target/compiled/.../<test>.sql` into Snowsight |
@@ -53,7 +53,28 @@ How to operate and recover the platform.
 | Order of a daily run | `make load-shop`, `make load-fx`, `make upload-s3 && make load-raw`, then `make dbt-build`, then `make qa` |
 
 ## Scheduled jobs
-<!-- DAG name | schedule | what it does | owner -->
+| DAG | Schedule | What it does | Owner |
+|-----|----------|--------------|-------|
+| `simulate_shop_day` | daily at 00:00 UTC | Replays the next shop day into Postgres and emits the `shop_day` Asset | data-engineering |
+| `daily_pipeline` | when `shop_day` is emitted | Loads the day, builds and tests dbt, runs `qa` and source freshness, marks the day complete | data-engineering |
+
+| Task | How |
+|------|-----|
+| Start / stop Airflow | `make airflow-up` / `make airflow-down`; UI on http://localhost:8080. New DAGs start paused |
+| Run the next shop day now | trigger `simulate_shop_day`; `daily_pipeline` follows by itself |
+| Which day is next, and is one unfinished? | `SELECT * FROM shop.day_runs ORDER BY shop_day DESC LIMIT 5;` (empty `completed_at` = unfinished) |
+| Rerun a completed day | in `daily_pipeline`, open the run and choose Clear. The loads merge, so row counts don't change |
+| Process a day replayed with `make replay` | trigger `daily_pipeline` with the parameter `shop_day` |
+| Check the DAGs without running them | `make airflow-parse` |
+| After changing a dbt model | `make dbt-parse`: Cosmos draws the DAG from the manifest |
+| After changing `.env`, `uv.lock` or `airflow/Dockerfile` | `make airflow-down && make airflow-up` |
+
+### When a task fails
+1. **It retries by itself** twice, 2 minutes apart (`qa` doesn't: the answer would be the same). Wait for red.
+2. **Read the error:** the task's log in the UI, or the newest file in `airflow/failures/`, which has the end of the log.
+3. **Fix the cause.** The task name is the make target or the dbt model, so its section below applies.
+4. **Clear the failed task** in the UI. It and everything after it run again; finished tasks don't.
+5. No new shop day starts until the run finishes: `simulate_shop_day` shows as skipped. That is on purpose.
 
 ## Common failures
 <!-- Copy this block per failure.
@@ -160,6 +181,24 @@ How to operate and recover the platform.
 
 ### `dbt: No such option '--project-dir'`
 - **Likely cause:** the flag came before the command. It must follow it: `dbt build --project-dir dbt`.
+
+### `simulate_shop_day` is skipped
+- **Likely cause:** the previous day hasn't finished. The log of `claim_shop_day` names the day and the run.
+- **Fix:** fix and clear that day's failed task in `daily_pipeline`, or in `simulate_shop_day` if the replay itself failed.
+- **If that run was deleted:** if the day is not in `shop.replay_log`, `DELETE FROM shop.day_runs WHERE shop_day = '<day>'`.
+  If it is, trigger `daily_pipeline` with `shop_day` set to that day.
+
+### An Airflow task is killed without an error (`SIGKILL`, exit code 137, "zombie")
+- **Likely cause:** WSL ran out of memory.
+- **Fix:** lower `max_active_tasks` in `airflow/dags/daily_pipeline.py`, or give WSL more memory: `memory=10GB` under
+  `[wsl2]` in `C:\Users\<you>\.wslconfig`, then `wsl --shutdown` in PowerShell.
+
+### `make airflow-up` fails with `AIRFLOW_SNOWFLAKE_KEY_FILE ... Add it to .env`
+- **Fix:** add the key's file name (not its path) to `.env`. The file must be in `~/.snowflake`.
+
+### A setting works in one tool but is empty in another
+- **Likely cause:** the setting is in `.env` twice. `uv --env-file` and python-dotenv don't pick the same one.
+- **Fix:** keep one line per setting.
 
 ## Backfills and reruns
 - **Rebuild the marts:** `make dbt-build FULL=1`. Safe at any time; it never touches the snapshot.

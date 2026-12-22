@@ -15,7 +15,7 @@ See the Mermaid diagram in the [README](../README.md#architecture).
 | Load (Postgres, API) | dlt (`ingestion/load_shop.py`, `ingestion/load_fx.py`) | Merge changed rows and new dates, log each run | 3 |
 | Warehouse | Snowflake RAW / ANALYTICS / SHARE | Storage and compute, one role per job | 2 |
 | Transform | dbt Core 1.12 + dbt-snowflake (`dbt/`) | Staging, SCD2 snapshot, star schema with incremental facts, tests and docs | 4 |
-| Orchestration | Airflow (Astro) + Cosmos | | |
+| Orchestration | Airflow 3 on Astro Runtime + Cosmos (`airflow/`) | Replay a shop day, then load, build, test and check it; one task per dbt model | 5 |
 | Consumption | Power BI, Streamlit + Claude | | |
 | Operations | Triage agent | | |
 
@@ -46,6 +46,15 @@ One order item, from source to dashboard:
 
 Patterns and their compiled SQL: [dbt-patterns.md](dbt-patterns.md). Why: [decision 0005](decisions/0005-dbt-modeling.md).
 
+## Orchestration
+| DAG | Starts | Tasks |
+|-----|--------|-------|
+| `simulate_shop_day` | daily | claim the next shop day → replay it into Postgres → emit the `shop_day` Asset |
+| `daily_pipeline` | on `shop_day` | wait for the review file → `load_shop`, `load_fx`, `upload_s3` in parallel → `load_raw` → dbt (Cosmos) → `qa` → source freshness → mark the day complete |
+
+One day at a time: `simulate_shop_day` is skipped until `daily_pipeline` has marked the previous day complete in
+`shop.day_runs`. Why: [decision 0006](decisions/0006-airflow-orchestration.md).
+
 ## Security
 - **Snowflake sign-in:** `PIPELINE_SVC` is a service user with a key pair and no password. It holds
   LOADER and TRANSFORMER, one at a time.
@@ -57,6 +66,8 @@ Patterns and their compiled SQL: [dbt-patterns.md](dbt-patterns.md). Why: [decis
   read-only, and its usage telemetry is off.
 - **dbt:** `dbt/profiles.yml` holds only `env_var()` lookups; make passes `.env` with `uv run --env-file`.
   It always builds as TRANSFORMER, which reads RAW and owns the ANALYTICS schemas.
+- **Airflow:** `~/.snowflake` and `~/.aws` are mounted read-only into the containers, which run as the user's own id.
+  Settings come from `.env`. No key is copied into the image. The UI listens on localhost only and has no login.
 - **Secrets:** `.env` and `terraform.tfvars` are gitignored, and gitleaks checks every commit.
 
 <!-- Phase 6: de-identification. -->

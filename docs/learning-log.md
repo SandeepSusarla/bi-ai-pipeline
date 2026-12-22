@@ -172,3 +172,51 @@ Compiled SQL for every pattern, next to the hand-written version: [dbt-patterns.
   incremental mode an input for `this`. Give `this` as `format: sql` with typed columns; otherwise dbt reads the
   types from the real table, which doesn't exist on a first build.
 - **Docs:** https://docs.getdbt.com/reference/resource-configs/full_refresh · https://docs.getdbt.com/docs/build/unit-tests
+
+## 2026-12-21: Phase 5: Airflow
+
+### DAG, task, operator, DAG run
+- **Concept:** a DAG is a Python file that describes tasks and their order. An operator is a task type
+  (`BashOperator` runs a command). A DAG run is one execution; each task in it has a state and its own log.
+- **Compared to what I know:** a DAG is an Informatica workflow, a task is a session, an operator is a task type,
+  and a DAG run is one workflow run in the Workflow Monitor.
+- **Gotcha:** the file is re-imported every few seconds to look for changes. Code outside a task must be quick.
+- **Docs:** https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dags.html
+
+### Scheduler, DAG processor, API server, triggerer
+- **Concept:** the DAG processor reads the files, the scheduler starts tasks that are due, the API server is the UI
+  and API, the triggerer watches deferred tasks. With `LocalExecutor`, tasks run inside the scheduler's container.
+- **Compared to what I know:** Integration Service (scheduler), Repository Service (metadata database), Workflow Monitor (UI).
+- **Docs:** https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/overview.html
+
+### Assets
+- **Concept:** a named piece of data. A task with `outlets=[asset]` records an event when it succeeds, and a DAG with
+  `schedule=[asset]` starts on that event. The event can carry data (`extra`): ours carries the shop day.
+- **Compared to what I know:** an indicator file or an event-wait task between two workflows, without the file.
+- **Docs:** https://airflow.apache.org/docs/apache-airflow/stable/authoring-and-scheduling/asset-scheduling.html
+
+### Sensors
+- **Concept:** a task that waits for something. `FileSensor` checks for a file every 30 s. In `reschedule` mode it gives up
+  its slot between checks; in `poke` mode it holds it.
+- **Compared to what I know:** the Informatica Event-Wait task on a file watch.
+- **Docs:** https://airflow.apache.org/docs/apache-airflow-providers-standard/stable/sensors/file.html
+
+### XCom and templates
+- **Concept:** an XCom is a small value one task leaves for another. `{{ ti.xcom_pull(task_ids='...') }}` is filled in
+  just before the task runs.
+- **Compared to what I know:** a workflow variable set by one session and read by the next.
+- **Gotcha:** for a date or a file name, never for data.
+- **Docs:** https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/xcoms.html
+
+### Catchup, max_active_runs, retries, callbacks
+- **Concept:** `catchup=False` doesn't create the runs that were missed. `max_active_runs=1` keeps runs one after another.
+  `on_failure_callback` is a function called after the last retry fails.
+- **Compared to what I know:** "recovery strategy: restart task" and an on-failure email, set once in `default_args`.
+- **Gotcha:** a retry repeats the whole task, so every task must be safe to run twice (MERGE, COPY's load history, our claims table).
+- **Docs:** https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/tasks.html
+
+### Cosmos
+- **Concept:** reads dbt's manifest and makes one Airflow task per model, plus a test task, in `ref()` order.
+- **Gotcha:** a test on two models belongs to both. By default it runs after the first one, and compares new data
+  with old. `should_detach_multiple_parents_tests=True` makes it wait for both.
+- **Docs:** https://astronomer.github.io/astronomer-cosmos/
