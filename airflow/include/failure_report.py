@@ -15,7 +15,7 @@ FAILURES_DIR = Path("/opt/pipeline/failures")
 LOGS_DIR = Path("/usr/local/airflow/logs")
 LOG_LINES = 150
 SHOP_DAY_TASKS = ("get_shop_day", "claim_shop_day")  # one in each DAG
-SECRET_SETTINGS = ("PASSWORD", "PASSPHRASE", "API_KEY", "SECRET", "TOKEN")
+SECRET_SETTINGS = ("PASSWORD", "PASSPHRASE", "API_KEY", "SECRET", "TOKEN", "SALT")
 
 
 def mask_secrets(text: str) -> str:

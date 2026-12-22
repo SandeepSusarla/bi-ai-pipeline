@@ -82,6 +82,9 @@ def daily_pipeline():
             should_detach_multiple_parents_tests=True,
             emit_datasets=False,
         ),
+        # By default Cosmos saves each model's compiled SQL in Airflow's database and shows it in
+        # the UI. The SQL of int_partner_deliveries contains the partner salt.
+        operator_args={"should_store_compiled_sql": False},
     )
 
     # Deterministic checks: a retry would give the same answer.

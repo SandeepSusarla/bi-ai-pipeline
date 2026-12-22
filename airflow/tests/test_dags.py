@@ -93,6 +93,22 @@ def test_snapshot_runs_before_dim_customers(daily):
     assert dbt_task(daily, "snap_customers") in upstream
 
 
+def test_partner_views_wait_for_the_marts_and_their_tests(daily):
+    for view in ("fct_partner_delivery_monthly", "fct_partner_deliveries"):
+        upstream = all_upstream(daily, dbt_task(daily, view))
+        assert dbt_task(daily, "int_partner_deliveries") in upstream
+        for mart in ("fct_orders", "fct_order_items", "dim_customers", "dim_products"):
+            assert dbt_task(daily, mart) in upstream
+            assert f"dbt.{mart}.test" in upstream, (view, mart)
+
+
+def test_compiled_sql_is_not_stored(daily):
+    """It would put the partner salt in Airflow's database and UI."""
+    dbt_tasks = [t for t in daily.tasks if t.task_id.startswith("dbt.")]
+    assert dbt_tasks
+    assert [t.task_id for t in dbt_tasks if t.should_store_compiled_sql] == []
+
+
 def test_qa_waits_for_every_dbt_task_then_freshness_then_complete(daily):
     dbt_tasks = {t for t in daily.task_ids if t.startswith("dbt.")}
     assert any(t.endswith("test") for t in dbt_tasks)
@@ -105,6 +121,7 @@ def test_failure_report_has_the_log_and_no_secrets(tmp_path, monkeypatch):
     monkeypatch.setattr(failure_report, "FAILURES_DIR", tmp_path / "failures")
     monkeypatch.setattr(failure_report, "LOGS_DIR", tmp_path / "logs")
     monkeypatch.setenv("POSTGRES_PASSWORD", "hunter22")
+    monkeypatch.setenv("PARTNER_HASH_SALT", "pepper-and-salt")
     (tmp_path / "failures").mkdir()
     ti = SimpleNamespace(
         dag_id="d",
@@ -115,7 +132,7 @@ def test_failure_report_has_the_log_and_no_secrets(tmp_path, monkeypatch):
     )
     log = failure_report.log_file(ti)
     log.parent.mkdir(parents=True)
-    log.write_text("connecting with hunter22\nboom\n")
+    log.write_text("connecting with hunter22 pepper-and-salt\nboom\n")
 
     failure_report.record_failure({"ti": ti, "exception": RuntimeError("bad: hunter22")})
 
@@ -124,5 +141,5 @@ def test_failure_report_has_the_log_and_no_secrets(tmp_path, monkeypatch):
     assert "hunter22" not in text
     assert report["shop_day"] == "2018-01-11"
     assert report["error"] == "bad: ***"
-    assert report["log_tail"] == ["connecting with ***", "boom"]
+    assert report["log_tail"] == ["connecting with *** ***", "boom"]
     assert (report["task_id"], report["attempt"]) == ("load_shop", 3)
