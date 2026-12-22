@@ -13,3 +13,7 @@ exclude_rules = LT05, ST06
 [sqlfluff:templater:jinja]
 apply_dbt_builtins = True
 load_macros_from_path = macros
+
+# sqlfluff has no stand-in for env_var. Long enough to pass the length check in partner_hash_salt.
+[sqlfluff:templater:jinja:macros]
+env_var = {% macro env_var(name) %}sqlfluff-stand-in-for-an-env-variable{% endmacro %}

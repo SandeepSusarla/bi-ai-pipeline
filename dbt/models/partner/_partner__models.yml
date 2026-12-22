@@ -1,0 +1,250 @@
+version: 2
+
+# The two fct_partner_* views are the published product: docs/data-contract.md describes them.
+# contract.enforced makes dbt compare names and types with this file BEFORE it replaces a view.
+# Docs: https://docs.getdbt.com/docs/mesh/govern/model-contracts
+models:
+  - name: int_partner_deliveries
+    description: >
+      One row per delivered order and product category, the private base of the partner views. Holds real
+      order and person IDs, so it is never shared. is_publishable applies the suppression rule: at least
+      var partner_min_group_size orders and as many different people per state, category and month.
+    config:
+      schema: INTERMEDIATE
+      materialized: table
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_id, product_category]
+    columns:
+      - name: order_id
+        description: "{{ doc('order_id') }}"
+        data_tests: [not_null]
+      - name: customer_unique_id
+        description: "{{ doc('customer_unique_id') }} Used only to count people."
+        data_tests: [not_null]
+      - name: customer_state
+        description: State of the customer's address at purchase.
+        data_tests: [not_null]
+      - name: product_category
+        description: Category from dim_products. An order with items of two categories has two rows.
+        data_tests: [not_null]
+      - name: purchase_month
+        description: First day of the purchase month.
+        data_tests: [not_null]
+      - name: is_on_time
+        description: True when delivered on or before the promised date.
+        data_tests: [not_null]
+      - name: days_to_deliver
+        description: Days from purchase to delivery.
+        data_tests: [not_null]
+      - name: delivery_days_band
+        description: days_to_deliver as 0-3, 4-7, 8-14, 15-21 or 22+.
+      - name: freight_usd
+        description: Freight of the order's items in this category, in US dollars.
+        data_tests: [not_null]
+      - name: is_fx_rate_carried_forward
+        description: True when the purchase day had no ECB rate and the last earlier rate was used.
+        data_tests: [not_null]
+      - name: is_customer_address_inferred
+        description: True when the customer's address at purchase was assumed (see fct_orders).
+        data_tests: [not_null]
+      - name: delivery_key
+        description: SHA-256 of a secret salt, the order_id and the category.
+        data_tests: [unique, not_null]
+      - name: is_publishable
+        description: True when the row's group passes the suppression rule. Both views keep only these rows.
+        data_tests: [not_null]
+      - name: data_as_of
+        description: When the last successful shop load started.
+        data_tests: [not_null]
+
+  - name: fct_partner_delivery_monthly
+    description: >
+      Delivery performance per customer state, product category and purchase month. Delivered orders only.
+      Groups with fewer than 10 orders or 10 different customers are left out. An order with several
+      categories counts once in each, so don't add order_count across categories.
+    config:
+      contract:
+        enforced: true
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [customer_state, product_category, purchase_month]
+    columns:
+      - name: customer_state
+        description: Two-letter Brazilian state of the customer's address at purchase. Rows are limited to the reader's states.
+        data_type: varchar
+        data_tests: [not_null]
+      - name: product_category
+        description: Product category in English; Portuguese if untranslated; 'unknown' if missing.
+        data_type: varchar
+        data_tests: [not_null]
+      - name: purchase_month
+        description: First day of the month the orders were placed. Recent months grow as orders are delivered.
+        data_type: date
+        data_tests: [not_null]
+      - name: order_count
+        description: Delivered orders in the group. Never below 10.
+        data_type: number(38,0)
+        data_tests:
+          # The contract's promise, so the literal 10 and not the var: lowering the var must fail here.
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 10
+      - name: on_time_rate
+        description: Share of the orders delivered on or before the promised date, 0 to 1.
+        data_type: number(5,4)
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+      - name: avg_days_to_deliver
+        description: Average days from purchase to delivery.
+        data_type: number(9,2)
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: avg_freight_usd
+        description: Average freight per order in US dollars, for the items of this category.
+        data_type: number(12,2)
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: carried_forward_fx_share
+        description: Share of the orders placed on a day without an ECB rate (weekend or holiday), converted at the last earlier rate.
+        data_type: number(5,4)
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+      - name: inferred_address_share
+        description: Share of the orders whose customer state was assumed from a later address.
+        data_type: number(5,4)
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+      - name: data_as_of
+        description: The data includes shop changes up to this time (start of the last successful load).
+        data_type: timestamp_ltz
+        data_tests: [not_null]
+
+  - name: fct_partner_deliveries
+    description: >
+      One row per delivered order and product category, de-identified. Contains only rows of the groups
+      published in fct_partner_delivery_monthly, and their counts match.
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: delivery_key
+        description: Stable key of the row (salted hash). Two rows of the same order have unrelated keys. Null if the reader isn't entitled to it.
+        data_type: varchar
+        config:
+          meta:
+            masking_policy: SHARE.GOVERNANCE.DELIVERY_KEY_MASK
+        data_tests: [unique, not_null]
+      - name: customer_state
+        description: Two-letter Brazilian state of the customer's address at purchase. Rows are limited to the reader's states.
+        data_type: varchar
+        data_tests: [not_null]
+      - name: product_category
+        description: Product category in English; Portuguese if untranslated; 'unknown' if missing.
+        data_type: varchar
+        data_tests: [not_null]
+      - name: purchase_month
+        description: First day of the month the order was placed.
+        data_type: date
+        data_tests: [not_null]
+      - name: is_on_time
+        description: True when delivered on or before the promised date.
+        data_type: boolean
+        data_tests: [not_null]
+      - name: delivery_days_band
+        description: Days from purchase to delivery, as a band.
+        data_type: varchar
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["0-3", "4-7", "8-14", "15-21", "22+"]
+      - name: is_fx_rate_carried_forward
+        description: True when the purchase day had no ECB rate (weekend or holiday). Explains carried_forward_fx_share in the monthly view.
+        data_type: boolean
+        data_tests: [not_null]
+      - name: is_customer_address_inferred
+        description: True when the customer's state was assumed from a later address.
+        data_type: boolean
+        data_tests: [not_null]
+      - name: data_as_of
+        description: The data includes shop changes up to this time (start of the last successful load).
+        data_type: timestamp_ltz
+        data_tests: [not_null]
+
+exposures:
+  - name: logistics_partner_share
+    label: Logistics partner data share
+    type: application
+    maturity: low
+    description: Snowflake share PARTNER_DELIVERY_SHARE (infra/snowflake/12), read by the partner's own account.
+    owner:
+      name: Sandeep Susarla
+    depends_on:
+      - ref('fct_partner_delivery_monthly')
+      - ref('fct_partner_deliveries')
+
+unit_tests:
+  - name: partner_deliveries_suppress_small_groups
+    description: Passing needs 2 orders AND 2 people here (the var is lowered to keep the example small).
+    model: int_partner_deliveries
+    overrides:
+      vars: {partner_min_group_size: 2}
+      macros: {partner_hash_salt: unit_test_salt}
+    given:
+      - input: ref('fct_order_items')
+        rows:
+          - {order_id: a1, product_id: toy, freight_value_usd: 1}
+          - {order_id: a1, product_id: toy, freight_value_usd: 2}
+          - {order_id: a2, product_id: toy, freight_value_usd: 5}
+          - {order_id: b1, product_id: pen, freight_value_usd: 1}
+          - {order_id: b2, product_id: pen, freight_value_usd: 1}
+          - {order_id: c1, product_id: toy, freight_value_usd: 1}
+      - input: ref('dim_products')
+        rows:
+          - {product_id: toy, product_category: toys}
+          - {product_id: pen, product_category: pens}
+      - input: ref('dim_customers')
+        rows:
+          - {customer_sk: s1, customer_state: SP}
+          - {customer_sk: s2, customer_state: SP}
+      - input: ref('fct_orders')
+        rows:
+          # toys: two people. Published.
+          - {order_id: a1, customer_unique_id: p1, customer_sk: s1, order_status: delivered, purchase_date: "2018-01-01", delivered_to_customer_at: "2018-01-04", days_to_deliver: 3, is_delivered_late: false}
+          - {order_id: a2, customer_unique_id: p2, customer_sk: s2, order_status: delivered, purchase_date: "2018-01-31", delivered_to_customer_at: "2018-02-22", days_to_deliver: 22, is_delivered_late: true}
+          # pens: two orders, but one person. Suppressed.
+          - {order_id: b1, customer_unique_id: p1, customer_sk: s1, order_status: delivered, purchase_date: "2018-01-02", delivered_to_customer_at: "2018-01-06", days_to_deliver: 4, is_delivered_late: false}
+          - {order_id: b2, customer_unique_id: p1, customer_sk: s1, order_status: delivered, purchase_date: "2018-01-03", delivered_to_customer_at: "2018-01-11", days_to_deliver: 8, is_delivered_late: false}
+          # Not delivered: left out.
+          - {order_id: c1, customer_unique_id: p2, customer_sk: s2, order_status: shipped, purchase_date: "2018-01-05", delivered_to_customer_at: null, days_to_deliver: null, is_delivered_late: null}
+      - input: source('audit', 'pipeline_runs')
+        rows:
+          - {pipeline_name: shop, status: SUCCEEDED, started_at: "2026-01-01 00:00:00"}
+          - {pipeline_name: shop, status: FAILED, started_at: "2026-01-02 00:00:00"}
+    expect:
+      rows:
+        - {order_id: a1, product_category: toys, purchase_month: "2018-01-01", is_on_time: true, delivery_days_band: "0-3", freight_usd: 3, is_publishable: true, data_as_of: "2026-01-01 00:00:00"}
+        - {order_id: a2, product_category: toys, purchase_month: "2018-01-01", is_on_time: false, delivery_days_band: "22+", freight_usd: 5, is_publishable: true, data_as_of: "2026-01-01 00:00:00"}
+        - {order_id: b1, product_category: pens, purchase_month: "2018-01-01", is_on_time: true, delivery_days_band: "4-7", freight_usd: 1, is_publishable: false, data_as_of: "2026-01-01 00:00:00"}
+        - {order_id: b2, product_category: pens, purchase_month: "2018-01-01", is_on_time: true, delivery_days_band: "8-14", freight_usd: 1, is_publishable: false, data_as_of: "2026-01-01 00:00:00"}

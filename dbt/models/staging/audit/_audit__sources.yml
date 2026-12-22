@@ -1,0 +1,10 @@
+version: 2
+
+sources:
+  - name: audit
+    description: Run logs written by our own loaders (ingestion/run_log.py, ingestion/load_raw.py).
+    database: RAW
+    schema: AUDIT
+    tables:
+      - name: pipeline_runs
+        description: One row per dlt run (shop or fx) with its start, end and status.

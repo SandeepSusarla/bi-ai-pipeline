@@ -18,6 +18,9 @@ vars:
   # dim_date and the daily exchange rates cover these days. Shipping limits run to 2020-04.
   calendar_start: "2016-01-01"
   calendar_end: "2020-12-31"
+  # The partner views leave out groups with fewer orders, or fewer different people, than this.
+  # The data contract promises 10, and the tests check 10 whatever this says.
+  partner_min_group_size: 10
 
 models:
   bi_ai_pipeline:
@@ -35,6 +38,21 @@ models:
       +persist_docs:
         relation: true
         columns: true
+    # The partner product. int_partner_deliveries overrides this: a private table in ANALYTICS.
+    partner:
+      +persist_docs:
+        relation: true
+        columns: true
+      fct_partner_delivery_monthly: &shared_view
+        +database: SHARE
+        +schema: PARTNER
+        +materialized: view
+        +secure: true
+        # A rebuild replaces the view. This keeps the share's grant on it.
+        +copy_grants: true
+        # Created by infra/snowflake/10, attached in the CREATE VIEW statement itself.
+        +row_access_policy: SHARE.GOVERNANCE.PARTNER_STATE_POLICY ON (customer_state)
+      fct_partner_deliveries: *shared_view
 
 snapshots:
   bi_ai_pipeline:

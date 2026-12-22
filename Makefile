@@ -61,7 +61,8 @@ DBT = uv run --env-file .env dbt
 # Flags go after the dbt command (dbt build --project-dir ...), not before it.
 DBT_DIRS = --project-dir dbt --profiles-dir dbt
 DBT_OFFLINE = SNOWFLAKE_ACCOUNT=offline SNOWFLAKE_USER=offline SNOWFLAKE_WAREHOUSE=offline \
-	SNOWFLAKE_PRIVATE_KEY_PATH=/dev/null DBT_SEND_ANONYMOUS_USAGE_STATS=false
+	SNOWFLAKE_PRIVATE_KEY_PATH=/dev/null \
+	PARTNER_HASH_SALT=offline-dummy-salt-never-used-for-real-keys DBT_SEND_ANONYMOUS_USAGE_STATS=false
 
 dbt-deps:  ## Install dbt packages (dbt_utils) into dbt/dbt_packages
 	$(DBT_OFFLINE) uv run dbt deps $(DBT_DIRS)
