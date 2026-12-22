@@ -74,6 +74,27 @@ jobs:
       - name: sqlfluff on the dbt models
         run: make dbt-lint
 
+  # Builds the Airflow image, imports every DAG and runs the DAG tests in it. Docker only: no
+  # credentials, no mounts, nothing is triggered.
+  airflow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install the Astro CLI
+        run: curl -sSL https://install.astronomer.io | sudo bash -s -- v1.48.1
+
+      - name: Install dependencies (exactly as locked)
+        run: uv sync --locked
+
+      - name: astro dev parse and DAG tests
+        run: make airflow-parse
+
   # Checks syntax and types only: no AWS credentials, so nothing can be created here.
   terraform:
     runs-on: ubuntu-latest
