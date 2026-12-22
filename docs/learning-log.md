@@ -226,3 +226,9 @@ Compiled SQL for every pattern, next to the hand-written version: [dbt-patterns.
   immediately started the run due at 00:00 that day.
 - **How to handle it:** check settings and take any baseline **before** unpausing, not in the same command.
 - **Docs:** https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dag-run.html#catchup
+
+### Equal row counts don't prove a rerun changed nothing
+- **Lesson:** after rerunning 2018-01-17 every row count matched, but `HASH_AGG(*)` of `dim_customers` and `dim_sellers` didn't.
+  `AVG` over `FLOAT` adds rows in a varying order, so the last digits of the coordinates changed. Rounding to 6 decimals fixed it.
+- **How to check:** compare `SELECT HASH_AGG(*)` before and after; it ignores row order.
+- **Docs:** https://docs.snowflake.com/en/sql-reference/functions/hash_agg

@@ -22,8 +22,10 @@ typed AS (
 
 SELECT
     zip_code_prefix,
-    AVG(IFF(is_in_brazil, latitude, NULL)) AS latitude,
-    AVG(IFF(is_in_brazil, longitude, NULL)) AS longitude,
+    -- Rounded (6 decimals = about 10 cm): AVG over FLOAT adds the rows in a varying order, so its last
+    -- digits would change on every run, and with them the dimensions.
+    ROUND(AVG(IFF(is_in_brazil, latitude, NULL)), 6) AS latitude,
+    ROUND(AVG(IFF(is_in_brazil, longitude, NULL)), 6) AS longitude,
     -- MODE = the most frequent value.
     MODE(city) AS city,
     MODE(state) AS state,
