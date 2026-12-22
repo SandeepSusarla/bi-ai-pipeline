@@ -16,6 +16,7 @@ See the Mermaid diagram in the [README](../README.md#architecture).
 | Warehouse | Snowflake RAW / ANALYTICS / SHARE | Storage and compute, one role per job | 2 |
 | Transform | dbt Core 1.12 + dbt-snowflake (`dbt/`) | Staging, SCD2 snapshot, star schema with incremental facts, tests and docs | 4 |
 | Orchestration | Airflow 3 on Astro Runtime + Cosmos (`airflow/`) | Replay a shop day, then load, build, test and check it; one task per dbt model | 5 |
+| Partner product | Secure views, row access and masking policies, data share (`dbt/models/partner/`, `infra/snowflake/10` to `13`) | De-identified delivery performance for a partner | 6 |
 | Consumption | Power BI, Streamlit + Claude | | |
 | Operations | Triage agent | | |
 
@@ -24,7 +25,8 @@ See the Mermaid diagram in the [README](../README.md#architecture).
 |----------|---------|------------|---------|
 | RAW | OLIST_FILES, SHOP, FX, SHOP_STAGING (dlt's merge batches), AUDIT | LOADER | TRANSFORMER |
 | ANALYTICS | STAGING, INTERMEDIATE, MARTS, SNAPSHOTS (history, not rebuildable) | TRANSFORMER | REPORTER (MARTS only) |
-| SHARE | PARTNER | TRANSFORMER | PARTNER_READER |
+| SHARE | PARTNER | TRANSFORMER | PARTNER_READER, and consumer accounts through `PARTNER_DELIVERY_SHARE` |
+| SHARE | GOVERNANCE (entitlements and policies) | SYSADMIN | nobody; TRANSFORMER may attach the policies |
 
 ## Data flow
 One order item, from source to dashboard:
@@ -43,6 +45,7 @@ One order item, from source to dashboard:
 | Intermediate | INTERMEDIATE | view | `int_customer_id_map`, `int_customers__current_address`, `int_fx_rates_daily`, `int_order_reviews__latest` |
 | Snapshot | SNAPSHOTS | snapshot (non-transient) | `snap_customers`: SCD2 address history |
 | Marts | MARTS | table / incremental | `dim_customers` (SCD2), `dim_products`, `dim_sellers`, `dim_date`, `fct_order_items`, `fct_orders`, `fct_payments` |
+| Partner | INTERMEDIATE, then SHARE.PARTNER | table, then secure views | `int_partner_deliveries` (private), `fct_partner_delivery_monthly`, `fct_partner_deliveries` |
 
 Patterns and their compiled SQL: [dbt-patterns.md](dbt-patterns.md). Why: [decision 0005](decisions/0005-dbt-modeling.md).
 
@@ -70,7 +73,10 @@ One day at a time: `simulate_shop_day` is skipped until `daily_pipeline` has mar
   Settings come from `.env`. No key is copied into the image. The UI listens on localhost only and has no login.
 - **Secrets:** `.env` and `terraform.tfvars` are gitignored, and gitleaks checks every commit.
 
-<!-- Phase 6: de-identification. -->
+- **Partner product:** a reader sees only the states listed for its account in `SHARE.GOVERNANCE.PARTNER_ENTITLEMENTS` (row
+  access policy), and `delivery_key` only if entitled (masking policy). Groups under 10 orders or 10 people are left out.
+  The key's salt is in `.env`; it also appears in Snowflake's query history and in `dbt/target/`, but not in Airflow
+  (`should_store_compiled_sql=False`). Why: [decision 0007](decisions/0007-partner-data-privacy.md).
 
 ## Cost controls
 - One XSMALL warehouse (1 credit per running hour) that suspends after 60 idle seconds.

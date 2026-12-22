@@ -52,6 +52,18 @@ How to operate and recover the platform.
 | Check the marts against RAW | `make qa` (21 checks: rows, money, people, missing keys; INFO lines show allowed fills). Exits 1 on a FAIL |
 | Order of a daily run | `make load-shop`, `make load-fx`, `make upload-s3 && make load-raw`, then `make dbt-build`, then `make qa` |
 
+## Partner data product
+| Task | How |
+|------|-----|
+| Build and test it | `make dbt-build SELECT=int_partner_deliveries+` (needs `infra/snowflake/10` and `PARTNER_HASH_SALT`) |
+| Is the partner's data fresh? | `SELECT MAX(DATA_AS_OF) FROM SHARE.PARTNER.FCT_PARTNER_DELIVERY_MONTHLY;` as TRANSFORMER. The SLA is 30 hours |
+| Who may see what? | `SELECT * FROM SHARE.GOVERNANCE.PARTNER_ENTITLEMENTS;` as SYSADMIN |
+| Give a partner another state | `INSERT` a row there (see script 12). It applies to the next query; no rebuild |
+| Test the access rules | `infra/snowflake/11_partner_access_tests.sql`, after any change to a policy |
+| Stop sharing at once | as ACCOUNTADMIN: `ALTER SHARE PARTNER_DELIVERY_SHARE REMOVE ACCOUNTS = <locator>;` |
+| What does the reader account cost? | in the reader account: `SHOW RESOURCE MONITORS;` (limit: 2 credits a month, billed to us) |
+| Change a policy | `ALTER ROW ACCESS POLICY ... SET BODY -> ...` as SYSADMIN. Script 10 doesn't replace an existing policy |
+
 ## Scheduled jobs
 | DAG | Schedule | What it does | Owner |
 |-----|----------|--------------|-------|
@@ -195,6 +207,21 @@ How to operate and recover the platform.
 
 ### `make airflow-up` fails with `AIRFLOW_SNOWFLAKE_KEY_FILE ... Add it to .env`
 - **Fix:** add the key's file name (not its path) to `.env`. The file must be in `~/.snowflake`.
+
+### `PARTNER_HASH_SALT must have 32 or more characters`, or `Env var required but not provided: 'PARTNER_HASH_SALT'`
+- **Likely cause:** `.env` has no salt.
+- **Fix:** put the output of `openssl rand -hex 32` in `.env`, then `make airflow-down && make airflow-up` for Airflow. If one
+  existed before, restore the old value: a new salt changes every `delivery_key`.
+
+### A partner view fails with `Row access policy 'SHARE.GOVERNANCE...' does not exist or not authorized`
+- **Fix:** run `infra/snowflake/10_partner_policies.sql` in Snowsight.
+
+### `assert_partner_views_agree` fails, or the partner views are empty
+- **Likely cause:** the TRANSFORMER row is missing from `PARTNER_ENTITLEMENTS`, so the policy hides rows from dbt too.
+- **Fix:** run script 10 again; it adds the row back.
+
+### `assert_partner_policies_attached` or `assert_partner_groups_have_10_orders_and_10_people` fails
+- **This is a privacy incident:** the views are already live. Stop sharing first (table above), then investigate.
 
 ### A setting works in one tool but is empty in another
 - **Likely cause:** the setting is in `.env` twice. `uv --env-file` and python-dotenv don't pick the same one.

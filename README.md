@@ -31,7 +31,8 @@ flowchart LR
     PG -->|dlt| RAW
     FX -->|dlt| RAW
     RAW -->|dbt| STG
-    MARTS --> SHARE
+    MARTS -->|dbt| SHARE
+    SHARE -->|data share| PARTNER[Logistics partner<br/>reader account]
     MARTS --> PBI[Power BI]
     MARTS --> APP[Streamlit Ask-Data<br/>+ Claude]
 
@@ -74,7 +75,8 @@ Snowsight, never in the repo files.
 3. `cp infra/aws/terraform.tfvars.example infra/aws/terraform.tfvars` and fill in the two values
    that script 05 prints.
 4. `make tf-plan`, read it, then `terraform -chdir=infra/aws apply`.
-5. In Snowsight, run `06` (its `LIST` must not return an error), `07`, `08` and `09`.
+5. In Snowsight, run `06` (its `LIST` must not return an error), `07`, `08`, `09` and `10`.
+6. Put a random secret in `.env` as `PARTNER_HASH_SALT` (`openssl rand -hex 32`).
 
 Then load the files. All three commands are safe to re-run:
 
@@ -115,6 +117,11 @@ make airflow-up               # build and start Airflow: http://localhost:8080, 
 
 Unpause both DAGs in the UI, then trigger `simulate_shop_day`. It replays the next shop day, and `daily_pipeline`
 follows by itself. How to run it and what to do when a task fails: [runbook](docs/runbook.md#scheduled-jobs).
+
+To share the partner product (`SHARE.PARTNER`), run these in Snowsight after `make dbt-build`: `11` (access tests, compare each
+result with its comment), `12` (the share and a reader account), then `13` inside the reader account. What the partner gets:
+[data contract](docs/data-contract.md#published-sharepartner-delivery-performance-for-the-logistics-partner).
+Why: [decision 0007](docs/decisions/0007-partner-data-privacy.md).
 
 How the models work, with the SQL they compile to: [docs/dbt-patterns.md](docs/dbt-patterns.md).
 
@@ -163,9 +170,9 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 | Folder              | Purpose                                         |
 |---------------------|-------------------------------------------------|
 | `ingestion/`        | Source loader, daily replay, FX client, profiler, S3 and COPY load, dlt pipelines |
-| `infra/snowflake/`  | Databases, roles, warehouses, stages (SQL)      |
+| `infra/snowflake/`  | Databases, roles, warehouses, stages, partner policies and share (SQL) |
 | `infra/aws/`        | S3 bucket, IAM role for the storage integration |
-| `dbt/`              | dbt project: sources, staging, intermediate, snapshot, marts, tests, exposures |
+| `dbt/`              | dbt project: sources, staging, intermediate, snapshot, marts, partner views, tests, exposures |
 | `airflow/`          | Astro project: image, two DAGs, failure reports, DAG tests |
 | `apps/ask_data/`    | Streamlit app answering questions with Claude   |
 | `agents/triage/`    | Agent that explains pipeline failures           |

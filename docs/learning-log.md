@@ -232,3 +232,41 @@ Compiled SQL for every pattern, next to the hand-written version: [dbt-patterns.
   `AVG` over `FLOAT` adds rows in a varying order, so the last digits of the coordinates changed. Rounding to 6 decimals fixed it.
 - **How to check:** compare `SELECT HASH_AGG(*)` before and after; it ignores row order.
 - **Docs:** https://docs.snowflake.com/en/sql-reference/functions/hash_agg
+
+## 2026-12-22: Phase 6: partner data product
+
+### Secure views
+- **Concept:** a view whose definition is hidden from its readers, and whose filters always run before anything the reader
+  adds, so a clever WHERE clause can't reveal hidden rows through errors or timing. Sharing normally requires it.
+- **Gotcha:** the optimizer has less freedom, so they can be slower. Use them for privacy, not by default.
+- **Docs:** https://docs.snowflake.com/en/user-guide/views-secure
+
+### Data shares and reader accounts
+- **Concept:** a share is a named list of grants to another account. The consumer queries our live objects and nothing is copied.
+  A reader account is one we create and pay for, for a partner without Snowflake.
+- **Compared to what I know:** replaces the nightly Informatica extract and SFTP. Closest in Oracle: a database link to a view.
+- **Gotcha:** a view that reads another database needs `REFERENCE_USAGE` on it, granted before the view. And our resource
+  monitor doesn't cover the reader account's warehouses.
+- **Docs:** https://docs.snowflake.com/en/user-guide/data-sharing-intro
+
+### Row access policies, compared with Oracle VPD
+- **Concept:** a schema object with a TRUE/FALSE expression, attached to a table or view. Snowflake runs it for every row of
+  every query, whoever asks.
+- **Compared to what I know:** the same purpose as VPD (`DBMS_RLS.ADD_POLICY`). VPD calls a PL/SQL function that returns the
+  text of a WHERE clause, often using `SYS_CONTEXT`. Here the rule is an expression that can look up a mapping table, and
+  `CURRENT_ACCOUNT()` or `CURRENT_ROLE()` play the part of the context.
+- **Gotcha:** it also binds the owner; there is no `EXEMPT ACCESS POLICY` privilege. dbt's tests would have checked zero
+  rows and passed, so TRANSFORMER has its own entitlement, and one test fails if rows go missing.
+- **Gotcha:** `CURRENT_ROLE()` is NULL in a consumer account. Check the account instead.
+- **Docs:** https://docs.snowflake.com/en/user-guide/security-row-intro
+
+### Masking policies
+- **Concept:** a function on a column that decides, per query, whether to show the value or something else.
+- **Compared to what I know:** Oracle Data Redaction.
+- **Gotcha:** `CREATE OR REPLACE VIEW` drops policies, and dbt runs it daily. Both policies are in the CREATE statement itself.
+- **Docs:** https://docs.snowflake.com/en/user-guide/security-column-intro
+
+### Suppressing small groups (k-anonymity)
+- **Concept:** publish a group only if it has at least k members, so no row points to one person.
+- **Gotcha:** every view of the same data must follow the rule, or one can be used to rebuild what the other hides.
+- **Docs:** https://en.wikipedia.org/wiki/K-anonymity

@@ -37,7 +37,7 @@ Agreements between data producers and consumers. One section per published datas
 - **Loaded into:** `RAW.SHOP.{CUSTOMERS, ORDERS, ORDER_ITEMS, ORDER_PAYMENTS}`: the latest version of each row, with
   the Postgres types, plus `_DLT_LOAD_ID` and `_DLT_ID`.
 - **Rule for producers:** every change must raise `updated_at`, or the load will not see it.
-- **PII:** `customer_zip_code_prefix`, `customer_city` and `customer_state` are quasi-identifiers. They will be generalised in the SHARE product.
+- **PII:** `customer_zip_code_prefix`, `customer_city` and `customer_state` are quasi-identifiers. Only the state reaches the SHARE product.
 - **Person key:** `customer_unique_id` identifies a person. It repeats across `customer_id`s, so SCD2 history is tracked on it.
 
 ## Source: Olist files (products, sellers, reviews, geolocation, category translation)
@@ -88,8 +88,59 @@ Agreements between data producers and consumers. One section per published datas
   - Rows deleted in the source stay in the facts until a full refresh.
 - **Known warnings (not failures):** about 775 orders have no items; 1 order has no payment; a few orders have an
   inferred customer address. Two orders whose address went A → B → A before the snapshot show A.
-- **PII:** city, state, zip prefix and coordinates are quasi-identifiers; they will be generalised in SHARE (Phase 6).
+- **PII:** city, state, zip prefix and coordinates are quasi-identifiers. Only the state reaches SHARE (see the partner product below).
 - **Change policy:** a renamed or removed column is a breaking change: record it in a decision and update both exposures first.
+
+## Published: SHARE.PARTNER (delivery performance for the logistics partner)
+- **Owner:** dbt project `dbt/models/partner/` (role TRANSFORMER); entitlements and policies: SYSADMIN
+- **Consumer:** the logistics partner, through the share `PARTNER_DELIVERY_SHARE` (exposure `logistics_partner_share`)
+- **Contents:** delivered orders only. No customer or order IDs, zip codes, cities, exact dates, amounts per order or review data.
+- **Refresh:** daily, by Airflow's `daily_pipeline`.
+- **Freshness SLA:** `data_as_of` is less than 30 hours old. It is when the last successful shop load started. If a mart
+  fails its own tests, the views keep the previous data and its older `data_as_of`. (The purchase dates are 2016-2018,
+  because the shop is a replay.)
+- **Suppression rule:** a group (state, category, purchase month) is published only with at least 10 orders **and** 10
+  different customers. This holds for both views.
+- **Row access:** a reader sees only the states it is entitled to, and an unknown reader sees nothing.
+
+**`FCT_PARTNER_DELIVERY_MONTHLY`**: one row per (customer_state, product_category, purchase_month)
+
+| Column | Type | Description |
+|--------|------|-------------|
+| customer_state | VARCHAR | State of the customer's address at purchase |
+| product_category | VARCHAR | English; Portuguese if untranslated; `unknown` if missing |
+| purchase_month | DATE | First day of the month |
+| order_count | NUMBER(38,0) | Delivered orders, 10 or more |
+| on_time_rate | NUMBER(5,4) | Share delivered on or before the promised date, 0 to 1 |
+| avg_days_to_deliver | NUMBER(9,2) | Days from purchase to delivery |
+| avg_freight_usd | NUMBER(12,2) | Freight per order for this category's items |
+| carried_forward_fx_share | NUMBER(5,4) | Share of orders converted at an earlier day's rate (weekend or holiday) |
+| inferred_address_share | NUMBER(5,4) | Share of orders whose state was assumed from a later address |
+| data_as_of | TIMESTAMP_LTZ | See the SLA |
+
+**`FCT_PARTNER_DELIVERIES`**: one row per delivered order and product category, key `delivery_key`
+
+| Column | Type | Description |
+|--------|------|-------------|
+| delivery_key | VARCHAR | Salted hash, stable from day to day. NULL if the reader isn't entitled to it |
+| customer_state, product_category, purchase_month | | As above |
+| is_on_time | BOOLEAN | Delivered on or before the promised date |
+| delivery_days_band | VARCHAR | `0-3`, `4-7`, `8-14`, `15-21` or `22+` |
+| is_fx_rate_carried_forward | BOOLEAN | Purchase day had no ECB rate |
+| is_customer_address_inferred | BOOLEAN | State was assumed from a later address |
+| data_as_of | TIMESTAMP_LTZ | See the SLA |
+
+No column is ever NULL, except a masked `delivery_key`.
+
+- **Rules to know:**
+  - An order with items in two categories counts once in each. Don't add `order_count` across categories.
+  - Recent months keep growing as orders are delivered, and look faster than they are: the slow orders are still on their way.
+  - A group appears once it reaches 10, so its first appearance is not its first order.
+- **Quality checks (dbt):** names and types match this contract, checked before a view is replaced (`contract.enforced`);
+  unique grain and key; rates from 0 to 1; no group under 10 orders (`accepted_range`) or 10 people (recounted from the marts);
+  both views publish the same groups and counts; views are secure and their policies attached; freshness (warning).
+- **Change policy:** a renamed or removed column, or a new `delivery_key` salt, is a breaking change: tell the partner 30 days ahead.
+- **Why:** [decision 0007](decisions/0007-partner-data-privacy.md).
 
 ## Known data quality issues (from [data-profile.md](data-profile.md))
 | Source | Issue | How we handle it |
