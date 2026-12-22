@@ -180,7 +180,7 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 - [x] Phase 2: files to S3 to Snowflake RAW
 - [x] Phase 3: Postgres and API ingestion with dlt
 - [x] Phase 4: dbt models and tests
-- [ ] Phase 5: Airflow orchestration
+- [x] Phase 5: Airflow orchestration
 - [ ] Phase 6: SHARE partner product
 - [ ] Phase 7: Power BI
 - [ ] Phase 8: Ask-Data Streamlit app

@@ -61,7 +61,7 @@ How to operate and recover the platform.
 | Task | How |
 |------|-----|
 | Start / stop Airflow | `make airflow-up` / `make airflow-down`; UI on http://localhost:8080. New DAGs start paused |
-| Run the next shop day now | trigger `simulate_shop_day`; `daily_pipeline` follows by itself |
+| Run the next shop day now | trigger `simulate_shop_day`; `daily_pipeline` follows by itself (6-8 minutes). Unpausing it also starts the run due at the last midnight, if that has not run |
 | Which day is next, and is one unfinished? | `SELECT * FROM shop.day_runs ORDER BY shop_day DESC LIMIT 5;` (empty `completed_at` = unfinished) |
 | Rerun a completed day | in `daily_pipeline`, open the run and choose Clear. The loads merge, so row counts don't change |
 | Process a day replayed with `make replay` | trigger `daily_pipeline` with the parameter `shop_day` |

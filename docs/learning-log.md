@@ -220,3 +220,9 @@ Compiled SQL for every pattern, next to the hand-written version: [dbt-patterns.
 - **Gotcha:** a test on two models belongs to both. By default it runs after the first one, and compares new data
   with old. `should_detach_multiple_parents_tests=True` makes it wait for both.
 - **Docs:** https://astronomer.github.io/astronomer-cosmos/
+
+### Unpausing a DAG can start a run at once
+- **Lesson:** `catchup=False` skips old missed runs, but not the latest one. Unpausing `simulate_shop_day` at 04:16 UTC
+  immediately started the run due at 00:00 that day.
+- **How to handle it:** check settings and take any baseline **before** unpausing, not in the same command.
+- **Docs:** https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dag-run.html#catchup

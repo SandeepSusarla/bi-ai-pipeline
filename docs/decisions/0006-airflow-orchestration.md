@@ -37,3 +37,6 @@ must be processed one at a time and in order.
 - After changing a dbt model, run `make dbt-parse`: Cosmos draws the DAG from the manifest.
 - After changing `uv.lock` or `airflow/requirements.txt`, run `make airflow-up` to rebuild the image.
 - The settings are for one machine (LocalExecutor, no login on the UI, which only listens on localhost).
+- Measured on 2026-12-22 over seven shop days (2018-01-11 to 2018-01-17): 5.5 to 8 minutes per day against about
+  45 seconds for `make dbt-build`, and WSL peaked at 3.9 GB. Nine customers moved in `replay_log`, and the
+  snapshot recorded exactly nine new address versions.
