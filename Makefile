@@ -101,7 +101,7 @@ airflow-up: up airflow-prepare  ## Build and start Airflow on http://localhost:8
 	uv run --env-file .env -- sh -c '$(ASTRO) start --env ../.env --no-browser --no-proxy --wait 5m'
 
 airflow-down:  ## Stop Airflow (run history stays in its database)
-	$(ASTRO) stop
+	uv run --env-file .env -- sh -c '$(ASTRO) stop'
 
 airflow-parse: airflow-prepare  ## Import every DAG and run the DAG tests in Docker (no Snowflake, no .env)
 	$(ASTRO) parse
