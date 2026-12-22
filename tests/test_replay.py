@@ -4,7 +4,6 @@ The fixture data is a tiny hand-built Olist, so the tests need neither the real 
 nor network access. Postgres tests are skipped when the database is not reachable.
 """
 
-import os
 from datetime import date, datetime
 
 import pandas as pd
@@ -178,29 +177,6 @@ def test_cities_by_state_keeps_zip_as_text(olist):
 
 
 # ---------- End to end against Postgres ----------
-
-
-@pytest.fixture
-def conn():
-    """A clean shop_test schema; skipped when Postgres is not reachable."""
-    psycopg = pytest.importorskip("psycopg")
-    from ingestion import config
-
-    try:
-        connection = config.connect("shop_test")
-    except (psycopg.OperationalError, RuntimeError) as exc:
-        if os.getenv("REQUIRE_POSTGRES") == "1":  # set in CI: a silent skip would hide failures
-            raise
-        pytest.skip(f"PostgreSQL not reachable: {exc}")
-    connection.execute("DROP SCHEMA shop_test CASCADE")
-    connection.execute("CREATE SCHEMA shop_test")
-    connection.execute("SET search_path TO shop_test")
-    connection.commit()
-    yield connection
-    connection.rollback()
-    connection.execute("DROP SCHEMA shop_test CASCADE")
-    connection.commit()
-    connection.close()
 
 
 NO_MOVES: dict = {}  # an empty city pool turns random moves off, so tests are exact

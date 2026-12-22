@@ -66,3 +66,12 @@ CREATE TABLE IF NOT EXISTS replay_log (
     customers_moved INTEGER NOT NULL,
     run_at TIMESTAMP NOT NULL DEFAULT now()
 );
+
+-- Which Airflow run owns which shop day (ingestion/shop_day.py). A retried or cleared run gets the
+-- same day again, and a new day starts only when the previous one is completed in Snowflake.
+CREATE TABLE IF NOT EXISTS day_runs (
+    shop_day DATE PRIMARY KEY,
+    run_id TEXT NOT NULL UNIQUE,
+    claimed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    completed_at TIMESTAMPTZ
+);
