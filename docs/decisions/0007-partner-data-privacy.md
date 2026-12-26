@@ -87,3 +87,9 @@ only one of their kind with exact days, against 737 (2%) with ranges.
 - Changing the secret changes every key, so the partner could no longer match old rows to new ones.
 - A dbt-snowflake upgrade could change the macro we override. `assert_partner_policies_attached` fails if so.
 - A reader account's queries are billed to us and are not covered by our account's resource monitor, so it gets its own.
+
+## Checked before and after sharing (2026-12-26)
+- **Before:** the role `PARTNER_READER` saw only its two states and no keys. A simulated stranger saw nothing.
+- **From the partner's side:** the reader account, a separate Snowflake account, saw only its three states.
+- **After a daily refresh:** one full `daily_pipeline` run rebuilt both views (31,088 orders in 979 groups). The
+  small-group and policy tests passed, and both views were still in the share.

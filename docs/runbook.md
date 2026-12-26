@@ -145,6 +145,13 @@ How to operate and recover the platform.
 - **Fix:** find the cause in `SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY` first. Then wait for the next
   month, or raise the quota as ACCOUNTADMIN.
 
+### A warehouse shows no size, or type `ADAPTIVE`
+- **Likely cause:** it was created without a type. In December 2026 our account made such warehouses adaptive, although
+  the docs give STANDARD as the default. Snowflake then picks the compute per query, so XSMALL isn't guaranteed.
+- **Fix:** as the owner, `ALTER WAREHOUSE <name> SET WAREHOUSE_TYPE = 'STANDARD';` then
+  `ALTER WAREHOUSE <name> SET WAREHOUSE_SIZE = 'XSMALL' AUTO_SUSPEND = 60 AUTO_RESUME = TRUE;`
+- **Prevent it:** name the type in `CREATE WAREHOUSE`, as scripts 02 and 13 do, and check with `SHOW WAREHOUSES`.
+
 ### `make load-shop` loads 0 rows after `make reset-pg`
 - **Likely cause:** the saved cursor is later than anything in the reset database.
 - **Fix:** `make load-shop FULL=1`.

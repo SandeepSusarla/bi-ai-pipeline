@@ -188,7 +188,7 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 - [x] Phase 3: Postgres and API ingestion with dlt
 - [x] Phase 4: dbt models and tests
 - [x] Phase 5: Airflow orchestration
-- [ ] Phase 6: SHARE partner product
+- [x] Phase 6: SHARE partner product
 - [ ] Phase 7: Power BI
 - [ ] Phase 8: Ask-Data Streamlit app
 - [ ] Phase 9: Triage agent
