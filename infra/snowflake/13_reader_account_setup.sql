@@ -16,7 +16,8 @@ ON 50 PERCENT DO NOTIFY
 ON 90 PERCENT DO SUSPEND
 ON 100 PERCENT DO SUSPEND_IMMEDIATE;
 
--- Covers every warehouse of this account, also ones the partner might create later.
+-- Covers every warehouse of this account, also ones the partner might create later. So READER_WH
+-- must not name the monitor again: one monitor is set on the account or on warehouses, not both.
 ALTER ACCOUNT SET RESOURCE_MONITOR = READER_MONTHLY_LIMIT;
 
 CREATE WAREHOUSE IF NOT EXISTS READER_WH
@@ -24,7 +25,6 @@ WAREHOUSE_SIZE = 'XSMALL'
 AUTO_SUSPEND = 60
 AUTO_RESUME = TRUE
 INITIALLY_SUSPENDED = TRUE
-RESOURCE_MONITOR = READER_MONTHLY_LIMIT
 COMMENT = 'Paid by the data provider';
 
 -- The share shows up as a read-only database. SYSADMIN reads it, so no role has to be created.
