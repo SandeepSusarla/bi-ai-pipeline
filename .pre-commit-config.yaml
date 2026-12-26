@@ -4,7 +4,9 @@ repos:
     rev: v6.0.0
     hooks:
       - id: end-of-file-fixer
+        exclude: ^powerbi/olist_sales\.  # Power BI Desktop's own formatting
       - id: trailing-whitespace
+        exclude: ^powerbi/olist_sales\.  # Power BI Desktop's own formatting
       - id: check-yaml
       - id: check-added-large-files
         args: ["--maxkb=1024"]
