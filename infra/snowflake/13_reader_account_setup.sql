@@ -20,7 +20,10 @@ ON 100 PERCENT DO SUSPEND_IMMEDIATE;
 -- must not name the monitor again: one monitor is set on the account or on warehouses, not both.
 ALTER ACCOUNT SET RESOURCE_MONITOR = READER_MONTHLY_LIMIT;
 
+-- Name the type: without it, our account created an ADAPTIVE warehouse, which has no fixed size.
+-- Docs: https://docs.snowflake.com/en/user-guide/warehouses-adaptive
 CREATE WAREHOUSE IF NOT EXISTS READER_WH
+WAREHOUSE_TYPE = 'STANDARD'
 WAREHOUSE_SIZE = 'XSMALL'
 AUTO_SUSPEND = 60
 AUTO_RESUME = TRUE
@@ -48,5 +51,7 @@ FROM PARTNER_DATA.PARTNER.FCT_PARTNER_DELIVERY_MONTHLY
 ORDER BY PURCHASE_MONTH DESC, ORDER_COUNT DESC
 LIMIT 20;
 
+-- SYSADMIN would see no monitors.
+USE ROLE ACCOUNTADMIN;
 SHOW RESOURCE MONITORS; -- quota 2, level ACCOUNT
-SHOW WAREHOUSES; -- X-Small, auto_suspend 60. Drop any other warehouse you don't need
+SHOW WAREHOUSES; -- READER_WH: STANDARD, X-Small, auto_suspend 60. Drop any other warehouse you don't need

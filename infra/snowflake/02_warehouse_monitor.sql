@@ -4,7 +4,10 @@
 USE ROLE SYSADMIN;
 
 -- XSMALL = 1 credit per running hour, billed per second with a 60 s minimum per start.
+-- Name the type: without it, our account created an ADAPTIVE warehouse, which has no fixed size.
+-- Docs: https://docs.snowflake.com/en/user-guide/warehouses-adaptive
 CREATE WAREHOUSE IF NOT EXISTS TRANSFORM_WH
+WAREHOUSE_TYPE = 'STANDARD'
 WAREHOUSE_SIZE = 'XSMALL'
 AUTO_SUSPEND = 60
 AUTO_RESUME = TRUE
