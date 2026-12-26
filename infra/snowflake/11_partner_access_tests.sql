@@ -1,6 +1,6 @@
 -- 11: Prove the policies work, BEFORE anything is shared. Run after dbt has built the partner views.
 -- Run one statement at a time and compare with the comment. "must fail" is meant to raise an error.
--- It adds one fake consumer to the entitlements and removes it at the end.
+-- It adds one fake consumer and one temporary test view, and removes both at the end.
 
 USE WAREHOUSE TRANSFORM_WH;
 -- Secondary roles would hide a missing restriction.
@@ -34,32 +34,55 @@ SELECT GET_DDL('VIEW', 'SHARE.PARTNER.FCT_PARTNER_DELIVERIES') AS DDL; -- must f
 -- B. As an account that is not a partner. SIMULATED_DATA_SHARING_CONSUMER makes CURRENT_ACCOUNT()
 -- return another name in secure views.
 -- Docs: https://docs.snowflake.com/en/user-guide/data-sharing-provider
+-- The role that runs the query must own the view AND its policies, or it fails with error 003060.
+-- TRANSFORMER owns the partner views and SYSADMIN the policies, so SYSADMIN tests its policies on
+-- a view of its own, over the same table. The dbt test assert_partner_policies_attached proves
+-- that the real views carry these same two policies.
 USE ROLE SYSADMIN;
 
 INSERT INTO
     SHARE.GOVERNANCE.PARTNER_ENTITLEMENTS
     (PARTNER_NAME, CONSUMER_ACCOUNT, READER_ROLE, CUSTOMER_STATE, CAN_SEE_DELIVERY_KEY)
-VALUES ('internal: fake consumer', 'FAKE_PARTNER', NULL, 'MG', TRUE);
+VALUES
+    ('internal: fake consumer', 'FAKE_PARTNER', NULL, 'MG', TRUE),
+    ('internal: fake consumer', 'FAKE_PARTNER_NO_KEY', NULL, 'SP', FALSE);
 
--- TRANSFORMER sees every row at home, so an empty result below comes from the policy alone.
-USE ROLE TRANSFORMER;
+CREATE OR REPLACE SECURE VIEW SHARE.GOVERNANCE.POLICY_TEST_VIEW (
+    CUSTOMER_STATE,
+    DELIVERY_KEY WITH MASKING POLICY SHARE.GOVERNANCE.DELIVERY_KEY_MASK
+)
+WITH ROW ACCESS POLICY SHARE.GOVERNANCE.PARTNER_STATE_POLICY ON (CUSTOMER_STATE)
+AS
+SELECT
+    CUSTOMER_STATE,
+    DELIVERY_KEY
+FROM ANALYTICS.INTERMEDIATE.INT_PARTNER_DELIVERIES
+WHERE IS_PUBLISHABLE;
 
 ALTER SESSION SET SIMULATED_DATA_SHARING_CONSUMER = 'FAKE_STRANGER';
-SELECT COUNT(*) AS N FROM SHARE.PARTNER.FCT_PARTNER_DELIVERIES; -- 0
-SELECT COUNT(*) AS N FROM SHARE.PARTNER.FCT_PARTNER_DELIVERY_MONTHLY; -- 0
+SELECT COUNT(*) AS N FROM SHARE.GOVERNANCE.POLICY_TEST_VIEW; -- 0
 
+-- Not 0 here, so the 0 above comes from the policy and not from an empty view.
 ALTER SESSION SET SIMULATED_DATA_SHARING_CONSUMER = 'FAKE_PARTNER';
 SELECT
     CUSTOMER_STATE,
     COUNT(*) AS N,
     COUNT(DELIVERY_KEY) AS VISIBLE_KEYS
-FROM SHARE.PARTNER.FCT_PARTNER_DELIVERIES
+FROM SHARE.GOVERNANCE.POLICY_TEST_VIEW
 GROUP BY CUSTOMER_STATE; -- MG only, VISIBLE_KEYS equal to N
 
-ALTER SESSION UNSET SIMULATED_DATA_SHARING_CONSUMER;
+ALTER SESSION SET SIMULATED_DATA_SHARING_CONSUMER = 'FAKE_PARTNER_NO_KEY';
+SELECT
+    CUSTOMER_STATE,
+    COUNT(*) AS N,
+    COUNT(DELIVERY_KEY) AS VISIBLE_KEYS
+FROM SHARE.GOVERNANCE.POLICY_TEST_VIEW
+GROUP BY CUSTOMER_STATE; -- SP only, VISIBLE_KEYS 0
 
--- C. Clean up.
+-- C. Clean up. Run this even if you stopped partway through B.
+ALTER SESSION UNSET SIMULATED_DATA_SHARING_CONSUMER;
 USE ROLE SYSADMIN;
+DROP VIEW IF EXISTS SHARE.GOVERNANCE.POLICY_TEST_VIEW;
 DELETE FROM SHARE.GOVERNANCE.PARTNER_ENTITLEMENTS
-WHERE CONSUMER_ACCOUNT = 'FAKE_PARTNER';
+WHERE CONSUMER_ACCOUNT LIKE 'FAKE_PARTNER%';
 SELECT * FROM SHARE.GOVERNANCE.PARTNER_ENTITLEMENTS; -- noqa: AM04

@@ -258,6 +258,8 @@ Compiled SQL for every pattern, next to the hand-written version: [dbt-patterns.
 - **Gotcha:** it also binds the owner; there is no `EXEMPT ACCESS POLICY` privilege. dbt's tests would have checked zero
   rows and passed, so TRANSFORMER has its own entitlement, and one test fails if rows go missing.
 - **Gotcha:** `CURRENT_ROLE()` is NULL in a consumer account. Check the account instead.
+- **Gotcha:** `SIMULATED_DATA_SHARING_CONSUMER` only works when the running role owns the view and its policies; otherwise
+  error 003060. The rehearsal used one owner for everything and missed it. Rehearse with the real owners.
 - **Docs:** https://docs.snowflake.com/en/user-guide/security-row-intro
 
 ### Masking policies
