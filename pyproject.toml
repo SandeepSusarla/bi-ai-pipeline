@@ -15,6 +15,16 @@ dependencies = [
 ]
 
 [dependency-groups]
+ai = [
+    "anthropic>=2.25.0",
+    "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.5",
+    "sqlglot>=30.41.0",
+]
+app = [
+    "altair>=6.4.0",
+    "streamlit>=1.69.0",
+]
 dbt = [
     "dbt-core>=1.12.8,<1.13",
     "dbt-snowflake>=1.12.6,<1.13",
@@ -50,5 +60,5 @@ markers = ["postgres: needs the local PostgreSQL (skipped when it is not reachab
 addopts = "-ra"
 
 [tool.uv]
-# `uv sync` installs both groups. dbt is its own group so Airflow's image can install it alone later.
-default-groups = ["dev", "dbt"]
+# `uv sync` installs every group. They are separate so Airflow's image can leave out dev and app.
+default-groups = ["dev", "dbt", "ai", "app"]

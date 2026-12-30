@@ -1,4 +1,4 @@
-.PHONY: help install up down test lint load-pg reset-pg replay fx profile review-history upload-s3 load-raw load-shop load-fx tf-plan dbt-deps dbt-parse dbt-lint dbt-build dbt-snapshot dbt-freshness dbt-docs qa airflow-prepare airflow-up airflow-down airflow-parse pbi-sync
+.PHONY: help install up down test lint load-pg reset-pg replay fx profile review-history upload-s3 load-raw load-shop load-fx tf-plan dbt-deps dbt-parse dbt-lint dbt-build dbt-snapshot dbt-freshness dbt-docs qa airflow-prepare airflow-up airflow-down airflow-parse pbi-sync ask ask-eval
 
 help:  ## Show available commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -115,3 +115,9 @@ pbi-sync:  ## Copy the Power BI project from Windows into powerbi/, without its 
 	@test -d "$(PBI_DIR)/olist_sales.SemanticModel" || (echo "No olist_sales project in $(PBI_DIR): save it there as .pbip" && exit 1)
 	rsync -rt --delete --exclude='.pbi/' --exclude='DAXQueries/' --exclude='TMDLScripts/' "$(PBI_DIR)/olist_sales.SemanticModel" "$(PBI_DIR)/olist_sales.Report" "$(PBI_DIR)/olist_sales.pbip" powerbi/
 	find powerbi/olist_sales.* -type f \( -name '*.tmdl' -o -name '*.json' \) -exec sed -i -E 's/[A-Za-z0-9_.-]+\.snowflakecomputing\.com/<account>.snowflakecomputing.com/g' {} +
+
+ask:  ## Open the Ask-the-data app on http://localhost:8501
+	uv run streamlit run apps/ask_data/app.py --server.address localhost --browser.gatherUsageStats false
+
+ask-eval:  ## Ask the 25 evaluation questions (costs money, stops at $1): make ask-eval [ONLY="q01 q07"]
+	uv run python -m apps.ask_data.eval.run $(if $(ONLY),--only $(ONLY))

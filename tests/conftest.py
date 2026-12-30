@@ -1,10 +1,48 @@
-"""Shared fixtures: a DuckDB stand-in for Snowflake (dlt tests) and a clean Postgres schema."""
+"""Shared fixtures: a DuckDB stand-in for Snowflake (dlt tests), a clean Postgres schema and the
+dbt manifest."""
 
+import json
 import os
+import subprocess
+from pathlib import Path
 
 import dlt
 import duckdb
 import pytest
+
+DBT_DIR = Path(__file__).resolve().parent.parent / "dbt"
+# Dummy profile values: parse never connects.
+OFFLINE_ENV = {
+    "SNOWFLAKE_ACCOUNT": "offline",
+    "SNOWFLAKE_USER": "offline",
+    "SNOWFLAKE_WAREHOUSE": "offline",
+    "SNOWFLAKE_PRIVATE_KEY_PATH": "/dev/null",
+    "PARTNER_HASH_SALT": "offline-dummy-salt-never-used-for-real-keys",
+    "DBT_SEND_ANONYMOUS_USAGE_STATS": "false",
+}
+
+
+def run_dbt(*args: str, target: Path) -> None:
+    subprocess.run(
+        ["dbt", *args, "--project-dir", str(DBT_DIR), "--profiles-dir", str(DBT_DIR)],
+        check=True,
+        capture_output=True,
+        env={**os.environ, **OFFLINE_ENV, "DBT_TARGET_PATH": str(target)},
+    )
+
+
+@pytest.fixture(scope="session")
+def manifest_path(tmp_path_factory) -> Path:
+    target = tmp_path_factory.mktemp("dbt_target")
+    if not (DBT_DIR / "dbt_packages" / "dbt_utils").exists():
+        run_dbt("deps", target=target)  # downloads dbt_utils from hub.getdbt.com
+    run_dbt("parse", "--no-partial-parse", target=target)
+    return target / "manifest.json"
+
+
+@pytest.fixture(scope="session")
+def manifest(manifest_path) -> dict:
+    return json.loads(manifest_path.read_text())
 
 
 @pytest.fixture

@@ -66,5 +66,8 @@ Thumbs.db
 .vscode/
 *.swp
 
+# --- Ask-the-data app: logs, feedback, cached answers ---
+apps/ask_data/.state/
+
 # --- Claude Code local settings ---
 .claude/settings.local.json
