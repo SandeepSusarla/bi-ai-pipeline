@@ -15,6 +15,7 @@ EXPECTED_DIRS = [
     "airflow",
     "apps/ask_data",
     "agents/triage",
+    "mcp_server",
     "powerbi",
     "docs/decisions",
     "tests",

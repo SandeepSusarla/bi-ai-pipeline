@@ -1,4 +1,5 @@
-"""Load one shop day into Snowflake, build and test the dbt models, then check the result."""
+"""Load one shop day into Snowflake, build and test the dbt models, check the result, then post
+what changed."""
 
 from datetime import datetime, timedelta
 
@@ -8,6 +9,7 @@ from airflow.sdk import Param, dag, task
 from cosmos import DbtTaskGroup, ExecutionConfig, ProfileConfig, ProjectConfig, RenderConfig
 from cosmos.constants import InvocationMode, LoadMode, TestBehavior
 
+from include.failure_report import keep_run_results
 from include.pipeline import DEFAULT_ARGS, PIPELINE_DIR, SHOP_DAY, VENV_BIN, run_module
 
 DBT_DIR = PIPELINE_DIR / "dbt"
@@ -84,7 +86,8 @@ def daily_pipeline():
         ),
         # By default Cosmos saves each model's compiled SQL in Airflow's database and shows it in
         # the UI. The SQL of int_partner_deliveries contains the partner salt.
-        operator_args={"should_store_compiled_sql": False},
+        # The callback saves dbt's list of failed tests for the triage agent.
+        operator_args={"should_store_compiled_sql": False, "callback": keep_run_results},
     )
 
     # Deterministic checks: a retry would give the same answer.
@@ -103,9 +106,12 @@ def daily_pipeline():
     # Lets simulate_shop_day claim the next day.
     complete_day = run_module("complete_shop_day", "ingestion.shop_day", f"complete --date {DAY}")
 
+    # Last, so a failed digest never holds up the next day. A second run would post twice.
+    daily_digest = run_module("daily_digest", "apps.digest.digest", f"--date {DAY}", retries=0)
+
     loads = [load_shop, load_fx, upload_s3]
     get_shop_day() >> wait_for_reviews >> loads >> load_raw
-    load_raw >> dbt >> qa >> source_freshness >> complete_day
+    load_raw >> dbt >> qa >> source_freshness >> complete_day >> daily_digest
 
 
 daily_pipeline()

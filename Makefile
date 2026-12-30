@@ -1,4 +1,4 @@
-.PHONY: help install up down test lint load-pg reset-pg replay fx profile review-history upload-s3 load-raw load-shop load-fx tf-plan dbt-deps dbt-parse dbt-lint dbt-build dbt-snapshot dbt-freshness dbt-docs qa airflow-prepare airflow-up airflow-down airflow-parse pbi-sync ask ask-eval
+.PHONY: help install up down test lint load-pg reset-pg replay fx profile review-history upload-s3 load-raw load-shop load-fx tf-plan dbt-deps dbt-parse dbt-lint dbt-build dbt-snapshot dbt-freshness dbt-docs qa airflow-prepare airflow-up airflow-down airflow-parse pbi-sync ask ask-eval digest triage mcp
 
 help:  ## Show available commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -121,3 +121,13 @@ ask:  ## Open the Ask-the-data app on http://localhost:8501
 
 ask-eval:  ## Ask the 25 evaluation questions (costs money, stops at $1): make ask-eval [ONLY="q01 q07"]
 	uv run python -m apps.ask_data.eval.run $(if $(ONLY),--only $(ONLY))
+
+digest:  ## Print the daily digest without posting it: make digest DATE=2018-01-18
+	@test -n "$(DATE)" || (echo "Usage: make digest DATE=YYYY-MM-DD" && exit 1)
+	uv run python -m apps.digest.digest --date $(DATE) --dry-run
+
+triage:  ## Explain the newest failure report without posting it
+	uv run python -m agents.triage.triage "$$(ls -t airflow/failures/*.json | head -1)" --dry-run
+
+mcp:  ## Run the MCP server by hand (Claude Desktop starts it by itself, see mcp_server/README.md)
+	uv run python -m mcp_server.server
