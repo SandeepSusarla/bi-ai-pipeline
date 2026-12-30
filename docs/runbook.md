@@ -74,11 +74,25 @@ How to operate and recover the platform.
 | Keep a copy with the data | File > Save as > `.pbix`. Git has no data, so this is what still works without Snowflake |
 | Rotate the key | new key pair, then the `ALTER USER` in `infra/snowflake/14`, then sign in again in Data source settings |
 
+## Ask-the-data app, digest and MCP server
+| Task | How |
+|------|-----|
+| Open the app | `make ask`, then http://localhost:8501 |
+| Is it still right after a change? | `make ask-eval` (paid, stops at $1), or `make ask-eval ONLY="q07 q19"` |
+| What did it cost? | `apps/ask_data/.state/calls.jsonl`: model, tokens and dollars per call |
+| Why was an answer blocked? | the "Checks" box under it, or `.state/verdicts.jsonl` |
+| Turn bad answers into tests | `.state/failed_questions.yml`: write the right SQL, move the entry to `eval/questions.yml` |
+| Forget cached answers | delete `apps/ask_data/.state/cache/`. A new dbt build makes old entries unused anyway |
+| See the digest without posting it | `make digest DATE=2018-01-18` |
+| Use it from Claude Desktop | [mcp_server/README.md](../mcp_server/README.md) |
+| Rotate the key | new key pair, then the `ALTER USER` in `infra/snowflake/15` |
+| Which queries did it run? | `SELECT * FROM TABLE(INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER('ASKDATA_SVC'));` as ACCOUNTADMIN |
+
 ## Scheduled jobs
 | DAG | Schedule | What it does | Owner |
 |-----|----------|--------------|-------|
 | `simulate_shop_day` | daily at 00:00 UTC | Replays the next shop day into Postgres and emits the `shop_day` Asset | data-engineering |
-| `daily_pipeline` | when `shop_day` is emitted | Loads the day, builds and tests dbt, runs `qa` and source freshness, marks the day complete | data-engineering |
+| `daily_pipeline` | when `shop_day` is emitted | Loads the day, builds and tests dbt, runs `qa` and source freshness, marks the day complete, posts the digest to Slack | data-engineering |
 
 | Task | How |
 |------|-----|
@@ -93,7 +107,9 @@ How to operate and recover the platform.
 
 ### When a task fails
 1. **It retries by itself** twice, 2 minutes apart (`qa` doesn't: the answer would be the same). Wait for red.
-2. **Read the error:** the task's log in the UI, or the newest file in `airflow/failures/`, which has the end of the log.
+2. **Read the alert in Slack:** the triage agent's likely cause, its evidence and a suggested fix. It is a guess by a model
+   that saw only the log, and nothing was changed. Compare the evidence with the task's log in the UI, or with the newest file
+   in `airflow/failures/`. `make triage` explains that file again.
 3. **Fix the cause.** The task name is the make target or the dbt model, so its section below applies.
 4. **Clear the failed task** in the UI. It and everything after it run again; finished tasks don't.
 5. No new shop day starts until the run finishes: `simulate_shop_day` shows as skipped. That is on purpose.
@@ -257,6 +273,23 @@ How to operate and recover the platform.
 ### A setting works in one tool but is empty in another
 - **Likely cause:** the setting is in `.env` twice. `uv --env-file` and python-dotenv don't pick the same one.
 - **Fix:** keep one line per setting.
+
+### A task failed but no alert came
+- **Where you see it:** the end of the failed task's log, "Triage (exit code ...)" or "Triage did not run".
+- **Likely cause:** `SLACK_WEBHOOK_URL` is missing or was revoked, or the image is older than the agent.
+- **Fix:** correct `.env`, then `make airflow-down && make airflow-up`. `make triage` tests the explanation without posting.
+
+### The alert says "No explanation"
+- **Likely cause:** Claude couldn't be reached, the key is wrong, or there is no credit left. The alert is sent anyway.
+- **Fix:** read the log as before. The reason is in the alert.
+
+### `daily_digest` failed
+- **Likely cause:** the same settings, or `AIRFLOW_ASK_SNOWFLAKE_KEY_FILE`. The day itself is complete: the digest is the last task.
+- **Fix:** correct it and clear the task. It has no automatic retry, so that it can't post twice.
+
+### The app says "The spending limit is reached" or answers with an API error
+- **Likely cause:** the evaluation's or MCP server's own limit, or the monthly limit in the Claude Console.
+- **Fix:** check `.state/calls.jsonl` for an unusual number of calls before raising it.
 
 ## Backfills and reruns
 - **Rebuild the marts:** `make dbt-build FULL=1`. Safe at any time; it never touches the snapshot.

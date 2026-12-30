@@ -18,8 +18,8 @@ See the Mermaid diagram in the [README](../README.md#architecture).
 | Orchestration | Airflow 3 on Astro Runtime + Cosmos (`airflow/`) | Replay a shop day, then load, build, test and check it; one task per dbt model | 5 |
 | Partner product | Secure views, row access and masking policies, data share (`dbt/models/partner/`, `infra/snowflake/10` to `13`) | De-identified delivery performance for a partner | 6 |
 | Reporting | Power BI, Import mode (`powerbi/`) | Three pages on a star schema with 16 documented measures | 7 |
-| Ask-Data app | Streamlit + Claude | | |
-| Operations | Triage agent | | |
+| Ask-Data app | Streamlit, Claude, sqlglot (`apps/ask_data/`); also an MCP server (`mcp_server/`) | Reviewed answers in plain English, with their SQL ([0009](decisions/0009-ai-layer.md)) | 8 |
+| Operations | Claude and Slack (`agents/triage/`, `apps/digest/`) | Explain a failed task; say what changed each day | 8 |
 
 ## Snowflake layout
 | Database | Schemas | Owner role | Readers |
