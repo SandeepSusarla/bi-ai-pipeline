@@ -17,7 +17,8 @@ See the Mermaid diagram in the [README](../README.md#architecture).
 | Transform | dbt Core 1.12 + dbt-snowflake (`dbt/`) | Staging, SCD2 snapshot, star schema with incremental facts, tests and docs | 4 |
 | Orchestration | Airflow 3 on Astro Runtime + Cosmos (`airflow/`) | Replay a shop day, then load, build, test and check it; one task per dbt model | 5 |
 | Partner product | Secure views, row access and masking policies, data share (`dbt/models/partner/`, `infra/snowflake/10` to `13`) | De-identified delivery performance for a partner | 6 |
-| Consumption | Power BI, Streamlit + Claude | | |
+| Reporting | Power BI, Import mode (`powerbi/`) | Three pages on a star schema with 16 documented measures | 7 |
+| Ask-Data app | Streamlit + Claude | | |
 | Operations | Triage agent | | |
 
 ## Snowflake layout
@@ -64,6 +65,8 @@ One day at a time: `simulate_shop_day` is skipped until `daily_pipeline` has mar
 - **Snowflake to S3:** no stored key. Snowflake assumes the IAM role `bi-pipeline-snowflake-s3-read`.
   The role's trust policy names our Snowflake account's IAM user and requires our external ID; its
   permission policy allows only reading `raw/`.
+- **Power BI:** signs in as `POWERBI_SVC`, a service user with its own key pair and only REPORTER. The key stays in the Windows
+  profile. `make pbi-sync` leaves the data out of Git and replaces the account address. Why: [decision 0008](decisions/0008-power-bi.md).
 - **S3:** all public access is blocked, and versioning keeps overwritten files for 30 days.
 - **dlt:** gets the same key pair settings in memory from `ingestion/config.py`. Its Postgres session is
   read-only, and its usage telemetry is off.

@@ -110,7 +110,9 @@ Then:
 5. Hide (eye icon): both fact tables completely, `refresh_info`, every `_ID`, `_SK` and IS_CURRENT column, MONTH_NUMBER and
    ISO_DAY_OF_WEEK. Leave SELLER_ID visible: Olist has no seller names, so the scorecard needs it.
 6. Rename what readers see: `Customer state (at order)` in `dim_customers`, `Customer state (today)` in `dim_customers_current`,
-   the same pattern for the cities, and `Product category`, `Seller`, `Seller state`, `Seller city`, `Month`, `Year`.
+   the same pattern for the cities, and `Product category`, `Seller`, `Seller state`, `Seller city`. In `dim_date`: `Date`, `Year`,
+   `Quarter`, `Month` (MONTH_START_DATE), `Month name`, `Day name`, `Is weekend`. The keys keep their Snowflake names.
+7. On `fct_orders`, add the calculated column `Delivery result` (see metrics.md).
 
 ## Step 6: measures
 1. **Home > Enter data**, one empty column, table name `_Measures`, **Load**.
@@ -129,6 +131,7 @@ They must match exactly, apart from rounding. A mismatch is a model error, and i
 All pages: 16:9, one accent color plus greys, the same title position, slicers in one row at the top, and a footer with
 `Data through`, `Marts built (UTC)` and `Report refreshed (UTC)`. Give each slicer the visual filter *Orders is not blank*, or it
 offers years up to 2020 that have no data. On the seller page, use *Seller orders is not blank*. Set alt text on every chart.
+Set font sizes once in a theme (View > Themes), not on each visual. After typing a number in the format pane, press Enter.
 
 ### Executive overview: how is the business doing?
 - **Slicers:** Year, Customer state (at order).
@@ -142,9 +145,8 @@ offers years up to 2020 that have no data. On the seller page, use *Seller order
 - **Slicers:** Year, Customer state (at order).
 - **Cards:** Delivered orders, On-time delivery rate, Average delivery days, Average review score.
 - **Trend:** On-time delivery rate by Month (line). Its axis need not start at zero, so say so in the title or subtitle.
-- **Where:** a bar chart of On-time delivery rate by state, sorted worst first, with the visual filter *Delivered orders at least 30*.
-- **Why it matters:** two bars, Average review score by IS_DELIVERED_LATE. Unhide that column, rename it `Delivered late`, and
-  filter the visual to exclude blank.
+- **Where:** columns of On-time delivery rate by state, sorted worst first, with the visual filter *Delivered orders at least 30*.
+- **Why it matters:** two columns, Average review score by `Delivery result`, filtered to *is not blank*.
 - **Note on the page:** "Recent months look faster than they are: slow orders are still on their way."
 
 ### Seller scorecard: which sellers need a conversation?
@@ -153,7 +155,7 @@ offers years up to 2020 that have no data. On the seller page, use *Seller order
 - **Scatter:** Seller orders (x), Seller on-time rate (y), one dot per Seller, size Revenue (USD), filter *Seller orders at least 30*.
   Below that, one late order moves the rate too much.
 - **Table:** Seller, Seller state, Revenue (USD), Seller orders, Seller on-time rate, Seller review score. Same filter, sorted by revenue, with
-  data bars on revenue and red text for a rate under 85%.
+  red text for a rate under 85%.
 - **Note on the page:** "Orders with several sellers count for each. A late delivery can be the carrier's fault."
 - **Check:** compare the top 10 rows with V10, with every slicer cleared.
 

@@ -177,6 +177,10 @@ When Power BI last imported the data. **Grain:** whole model. **Checked by:** th
 Report refreshed (UTC) = MAX ( refresh_info[REFRESHED_AT_UTC] )
 ```
 
+## Calculated column: Delivery result
+`fct_orders[Delivery result]` is `On time` or `Late` for delivered orders and blank for the rest. It exists only to group a chart;
+a measure can't be an axis. It checks for a delivery date first, for the same reason as the on-time rate.
+
 ## Which filters work with which measures
 | Measures | Date, customer | Product, seller |
 |----------|----------------|-----------------|
