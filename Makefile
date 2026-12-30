@@ -113,5 +113,5 @@ PBI_DIR ?= /mnt/c/pbi/bi-ai-pipeline
 
 pbi-sync:  ## Copy the Power BI project from Windows into powerbi/, without its data or our account address
 	@test -d "$(PBI_DIR)/olist_sales.SemanticModel" || (echo "No olist_sales project in $(PBI_DIR): save it there as .pbip" && exit 1)
-	rsync -rt --delete --exclude='.pbi/' "$(PBI_DIR)/olist_sales.SemanticModel" "$(PBI_DIR)/olist_sales.Report" "$(PBI_DIR)/olist_sales.pbip" powerbi/
+	rsync -rt --delete --exclude='.pbi/' --exclude='DAXQueries/' --exclude='TMDLScripts/' "$(PBI_DIR)/olist_sales.SemanticModel" "$(PBI_DIR)/olist_sales.Report" "$(PBI_DIR)/olist_sales.pbip" powerbi/
 	find powerbi/olist_sales.* -type f \( -name '*.tmdl' -o -name '*.json' \) -exec sed -i -E 's/[A-Za-z0-9_.-]+\.snowflakecomputing\.com/<account>.snowflakecomputing.com/g' {} +

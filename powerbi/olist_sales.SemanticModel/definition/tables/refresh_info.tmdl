@@ -1,0 +1,54 @@
+table refresh_info
+	isHidden
+	lineageTag: de4f6c66-31d8-485d-996a-7560c702c43a
+
+	column REFRESHED_AT_UTC
+		dataType: dateTime
+		isHidden
+		formatString: General Date
+		lineageTag: b6aaea78-31fe-41bd-b3f6-4ea810ac5a74
+		summarizeBy: none
+		sourceColumn: REFRESHED_AT_UTC
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column MARTS_BUILT_AT_UTC
+		dataType: dateTime
+		isHidden
+		formatString: General Date
+		lineageTag: eff69358-40bf-43fd-b9a5-55042316358a
+		summarizeBy: none
+		sourceColumn: MARTS_BUILT_AT_UTC
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	partition refresh_info = m
+		mode: import
+		source =
+				let
+				    Source = Snowflake.Databases(SnowflakeServer, "TRANSFORM_WH", [Role = "REPORTER", Implementation = "2.0"]),
+				    Analytics = Source{[Name = "ANALYTICS"]}[Data],
+				    InfoSchema = Analytics{[Name = "INFORMATION_SCHEMA"]}[Data],
+				    AllTables = InfoSchema{[Name = "TABLES"]}[Data],
+				    Marts = Table.SelectRows(AllTables, each [TABLE_SCHEMA] = "MARTS"),
+				    MartsBuilt = List.Max(Marts[LAST_ALTERED]),
+				    Result = #table(
+				        type table [REFRESHED_AT_UTC = datetime, MARTS_BUILT_AT_UTC = datetime],
+				        {{
+				            DateTimeZone.RemoveZone(DateTimeZone.UtcNow()),
+				            DateTimeZone.RemoveZone(DateTimeZone.ToUtc(DateTimeZone.From(MartsBuilt)))
+				        }}
+				    )
+				in
+				    Result
+
+	changedProperty = IsHidden
+
+	annotation PBI_NavigationStepName = Navigation
+
+	annotation PBI_ResultType = Table
+

@@ -1,0 +1,69 @@
+table dim_customers
+	lineageTag: 47450bf5-1ffb-4c3e-9e4f-e9a2e5df18e5
+
+	column CUSTOMER_SK
+		dataType: string
+		isHidden
+		lineageTag: 52de2348-ab7e-4ba4-a664-979ace83a990
+		summarizeBy: none
+		sourceColumn: CUSTOMER_SK
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column CUSTOMER_UNIQUE_ID
+		dataType: string
+		isHidden
+		lineageTag: 6f6b6bbf-29c1-47d1-ae5b-2ef3faebefb8
+		summarizeBy: none
+		sourceColumn: CUSTOMER_UNIQUE_ID
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Customer city (at order)'
+		dataType: string
+		lineageTag: d63946b3-bb93-41ae-bd73-00e9db70d4a7
+		summarizeBy: none
+		sourceColumn: CUSTOMER_CITY
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Customer state (at order)'
+		dataType: string
+		lineageTag: 82fb36b3-4871-48a7-b33b-6bdec4e4dffd
+		summarizeBy: none
+		sourceColumn: CUSTOMER_STATE
+
+		annotation SummarizationSetBy = Automatic
+
+	column IS_CURRENT
+		dataType: boolean
+		isHidden
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: ba5dd6ff-1657-4d32-9b4e-a72aa3ae021e
+		summarizeBy: none
+		sourceColumn: IS_CURRENT
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_customers = m
+		mode: import
+		source =
+				let
+				    Source = Snowflake.Databases(SnowflakeServer,"TRANSFORM_WH",[Implementation="2.0", CreateNavigationProperties=false, Role="REPORTER"]),
+				    ANALYTICS_Database = Source{[Name="ANALYTICS",Kind="Database"]}[Data],
+				    MARTS_Schema = ANALYTICS_Database{[Name="MARTS",Kind="Schema"]}[Data],
+				    DIM_CUSTOMERS_Table = MARTS_Schema{[Name="DIM_CUSTOMERS",Kind="Table"]}[Data],
+				    #"Removed Other Columns" = Table.SelectColumns(DIM_CUSTOMERS_Table,{"CUSTOMER_SK", "CUSTOMER_UNIQUE_ID", "CUSTOMER_CITY", "CUSTOMER_STATE", "IS_CURRENT"})
+				in
+				    #"Removed Other Columns"
+
+	annotation PBI_NavigationStepName = Navigation
+
+	annotation PBI_ResultType = Table
+

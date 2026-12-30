@@ -1,0 +1,60 @@
+{
+  "name": "Olist report",
+  "visualStyles": {
+    "*": {
+      "*": {
+        "title": [
+          {
+            "show": true,
+            "fontSize": 18
+          }
+        ],
+        "subTitle": [
+          {
+            "show": false
+          }
+        ],
+        "categoryAxis": [
+          {
+            "fontSize": 14
+          }
+        ],
+        "valueAxis": [
+          {
+            "fontSize": 14
+          }
+        ]
+      }
+    },
+    "cardVisual": {
+      "*": {
+        "label": [
+          {
+            "$id": "default",
+            "fontSize": 14
+          }
+        ],
+        "value": [
+          {
+            "$id": "default",
+            "fontSize": 32
+          }
+        ]
+      }
+    },
+    "slicer": {
+      "*": {
+        "header": [
+          {
+            "textSize": 14
+          }
+        ],
+        "items": [
+          {
+            "textSize": 14
+          }
+        ]
+      }
+    }
+  }
+}

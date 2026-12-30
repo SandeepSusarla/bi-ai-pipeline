@@ -1,0 +1,44 @@
+table dim_customers_current
+	lineageTag: 36e3f251-a881-4061-a449-0eaec7629d26
+
+	column CUSTOMER_UNIQUE_ID
+		dataType: string
+		isHidden
+		lineageTag: eb3cbb47-daad-49cf-96cc-144393af5f46
+		summarizeBy: none
+		sourceColumn: CUSTOMER_UNIQUE_ID
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Customer city (today)'
+		dataType: string
+		lineageTag: 5f693973-37d3-4907-8f49-41e1777f0adc
+		summarizeBy: none
+		sourceColumn: CUSTOMER_CITY
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Customer state (today)'
+		dataType: string
+		lineageTag: 888a2968-1c26-4a99-9300-2a3dabaa0a66
+		summarizeBy: none
+		sourceColumn: CUSTOMER_STATE
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_customers_current = m
+		mode: import
+		source =
+				let
+				    Source = dim_customers,
+				    #"Filtered Rows" = Table.SelectRows(Source, each ([IS_CURRENT] = true)),
+				    #"Removed Columns" = Table.RemoveColumns(#"Filtered Rows",{"IS_CURRENT", "CUSTOMER_SK"})
+				in
+				    #"Removed Columns"
+
+	annotation PBI_NavigationStepName = Navigation
+
+	annotation PBI_ResultType = Table
+

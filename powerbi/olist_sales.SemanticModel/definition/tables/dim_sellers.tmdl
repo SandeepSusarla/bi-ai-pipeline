@@ -1,0 +1,43 @@
+table dim_sellers
+	lineageTag: e8a9ba19-a90d-40f4-9f9a-108a72b4ebac
+
+	column Seller
+		dataType: string
+		lineageTag: 0d7cf068-8541-41b5-96f0-bbcf02bc458f
+		summarizeBy: none
+		sourceColumn: SELLER_ID
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Seller city'
+		dataType: string
+		lineageTag: 1933e63f-f1d4-434d-adde-8ff80336f5c0
+		summarizeBy: none
+		sourceColumn: SELLER_CITY
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Seller state'
+		dataType: string
+		lineageTag: 4f7b48fc-5c90-47db-80a3-9d1d65509c55
+		summarizeBy: none
+		sourceColumn: SELLER_STATE
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_sellers = m
+		mode: import
+		source =
+				let
+				    Source = Snowflake.Databases(SnowflakeServer,"TRANSFORM_WH",[Implementation="2.0", CreateNavigationProperties=false, Role="REPORTER"]),
+				    ANALYTICS_Database = Source{[Name="ANALYTICS",Kind="Database"]}[Data],
+				    MARTS_Schema = ANALYTICS_Database{[Name="MARTS",Kind="Schema"]}[Data],
+				    DIM_SELLERS_Table = MARTS_Schema{[Name="DIM_SELLERS",Kind="Table"]}[Data],
+				    #"Removed Other Columns" = Table.SelectColumns(DIM_SELLERS_Table,{"SELLER_ID", "SELLER_CITY", "SELLER_STATE"})
+				in
+				    #"Removed Other Columns"
+
+	annotation PBI_NavigationStepName = Navigation
+
+	annotation PBI_ResultType = Table
+

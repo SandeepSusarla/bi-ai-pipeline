@@ -1,0 +1,56 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.16.0/schema.json",
+  "name": "a21c58e4ce80ccb21e09",
+  "position": {
+    "x": 500,
+    "y": 130,
+    "z": 3000,
+    "height": 150,
+    "width": 450,
+    "tabOrder": 0
+  },
+  "visual": {
+    "visualType": "cardVisual",
+    "query": {
+      "queryState": {
+        "Data": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "On-time delivery rate"
+                }
+              },
+              "queryRef": "_Measures.On-time delivery rate",
+              "nativeQueryRef": "On-time delivery rate"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "81ceee87844c4e512308",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Measures"
+              }
+            },
+            "Property": "On-time delivery rate"
+          }
+        },
+        "type": "Advanced"
+      }
+    ]
+  }
+}

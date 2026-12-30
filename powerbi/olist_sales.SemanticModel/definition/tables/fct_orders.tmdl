@@ -1,0 +1,128 @@
+table fct_orders
+	isHidden
+	lineageTag: a7def732-8fe2-440f-8731-e3d5f53fbed2
+
+	column ORDER_ID
+		dataType: string
+		isHidden
+		lineageTag: e53c6f6d-9fd4-400c-920c-170d8d545c73
+		summarizeBy: none
+		sourceColumn: ORDER_ID
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column CUSTOMER_UNIQUE_ID
+		dataType: string
+		isHidden
+		lineageTag: 6e7cadf2-90b9-4313-a402-29dc6ef7d8f1
+		summarizeBy: none
+		sourceColumn: CUSTOMER_UNIQUE_ID
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column CUSTOMER_SK
+		dataType: string
+		isHidden
+		lineageTag: 88af9654-5779-4c01-9ce0-403ca0669ccd
+		summarizeBy: none
+		sourceColumn: CUSTOMER_SK
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column ORDER_STATUS
+		dataType: string
+		isHidden
+		lineageTag: eb99dd58-73e3-44cd-b74b-2b3073c25f31
+		summarizeBy: none
+		sourceColumn: ORDER_STATUS
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column PURCHASE_DATE
+		dataType: dateTime
+		isHidden
+		formatString: Long Date
+		lineageTag: 251c9fd2-7ea7-478e-ad13-6eb27d5ecc19
+		summarizeBy: none
+		sourceColumn: PURCHASE_DATE
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column DAYS_TO_DELIVER
+		dataType: double
+		isHidden
+		lineageTag: 4d98e17c-f13b-4c28-80da-cd277c430236
+		summarizeBy: sum
+		sourceColumn: DAYS_TO_DELIVER
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column IS_DELIVERED_LATE
+		dataType: boolean
+		isHidden
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: ec9e5510-b1e8-4bf7-b395-7751503c60e5
+		summarizeBy: none
+		sourceColumn: IS_DELIVERED_LATE
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column REVIEW_SCORE
+		dataType: double
+		isHidden
+		lineageTag: 06624d1e-fc8b-4a25-8473-936b39eced2f
+		summarizeBy: sum
+		sourceColumn: REVIEW_SCORE
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	/// On time or Late for delivered orders, blank for the rest. Only used to group charts.
+	column 'Delivery result' =
+			IF (
+			    fct_orders[ORDER_STATUS] = "delivered" && NOT ISBLANK ( fct_orders[DAYS_TO_DELIVER] ),
+			    IF ( fct_orders[IS_DELIVERED_LATE], "Late", "On time" )
+			)
+		dataType: string
+		lineageTag: 8eff7671-cc21-5dbd-97fe-a03ae06e4577
+		summarizeBy: none
+
+	partition fct_orders = m
+		mode: import
+		source =
+				let
+				    Source = Snowflake.Databases(SnowflakeServer,"TRANSFORM_WH",[Implementation="2.0", CreateNavigationProperties=false, Role="REPORTER"]),
+				    ANALYTICS_Database = Source{[Name="ANALYTICS",Kind="Database"]}[Data],
+				    MARTS_Schema = ANALYTICS_Database{[Name="MARTS",Kind="Schema"]}[Data],
+				    FCT_ORDERS_Table = MARTS_Schema{[Name="FCT_ORDERS",Kind="Table"]}[Data],
+				    #"Removed Other Columns" = Table.SelectColumns(FCT_ORDERS_Table,{"ORDER_ID", "CUSTOMER_UNIQUE_ID", "CUSTOMER_SK", "ORDER_STATUS", "PURCHASE_DATE", "DAYS_TO_DELIVER", "IS_DELIVERED_LATE", "REVIEW_SCORE"})
+				in
+				    #"Removed Other Columns"
+
+	changedProperty = IsHidden
+
+	annotation PBI_NavigationStepName = Navigation
+
+	annotation PBI_ResultType = Table
+

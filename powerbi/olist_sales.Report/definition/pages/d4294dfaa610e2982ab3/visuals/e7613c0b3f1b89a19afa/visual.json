@@ -1,0 +1,39 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.16.0/schema.json",
+  "name": "e7613c0b3f1b89a19afa",
+  "position": {
+    "x": 500,
+    "y": 130,
+    "z": 3000,
+    "height": 150,
+    "width": 450,
+    "tabOrder": 0
+  },
+  "visual": {
+    "visualType": "cardVisual",
+    "query": {
+      "queryState": {
+        "Data": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Seller orders"
+                }
+              },
+              "queryRef": "_Measures.Seller orders",
+              "nativeQueryRef": "Seller orders"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true,
+    "objects": {}
+  }
+}

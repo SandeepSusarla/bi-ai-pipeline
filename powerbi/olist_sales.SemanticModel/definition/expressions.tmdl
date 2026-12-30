@@ -1,0 +1,7 @@
+expression SnowflakeServer = "<account>.snowflakecomputing.com" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: f9184dc1-bbd8-44e6-af81-fde0983b1524
+
+	annotation PBI_NavigationStepName = Navigation
+
+	annotation PBI_ResultType = Text
+
