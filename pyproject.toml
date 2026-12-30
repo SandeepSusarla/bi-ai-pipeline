@@ -23,6 +23,9 @@ ai = [
 ]
 app = [
     "altair>=6.4.0",
+    "fpdf2>=2.9.0",
+    "mcp>=2.4.1",
+    "matplotlib>=3.11.2",
     "streamlit>=1.69.0",
 ]
 dbt = [
