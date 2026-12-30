@@ -4,6 +4,7 @@ plan -> guard (code) -> review SQL -> run -> draft -> check numbers (code) -> re
 """
 
 import re
+import time
 from dataclasses import asdict, dataclass, field
 
 from apps.ask_data import checks
@@ -50,11 +51,13 @@ class AskData:
         self.writer = writer or Writer(self.claude)
         self.reviewer = reviewer or Reviewer(self.claude)
         self._window: Result | None = None
+        self._window_read_at = 0.0
 
     @property
     def window(self) -> Result:
-        if self._window is None:
-            self._window = self.warehouse.data_window()
+        """Which days the data covers. Read again after 10 minutes: the marts may be rebuilt."""
+        if self._window is None or time.monotonic() - self._window_read_at > 600:
+            self._window, self._window_read_at = self.warehouse.data_window(), time.monotonic()
         return self._window
 
     def ask(self, question: str, history: list[dict] | None = None) -> Outcome:

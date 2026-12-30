@@ -74,8 +74,12 @@ def _known_numbers(results: list[Result]) -> set[float]:
     known: set[float] = set()
     for result in results:
         known.add(float(len(result.rows)))
-        for column in zip(*result.rows, strict=True):
+        for name, column in zip(result.columns, zip(*result.rows, strict=True), strict=False):
             numbers = [float(v) for v in column if isinstance(v, (int, float))]
+            if "PERCENT" in name.upper():  # 40.0 in the table, "40%" (0.4) in the text
+                numbers += [n / 100 for n in numbers]
+                known.update(numbers)
+                continue
             known.update(numbers)
             if len(numbers) > 1:
                 known.add(sum(numbers))
