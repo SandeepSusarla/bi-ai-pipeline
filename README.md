@@ -127,6 +127,36 @@ To open the Power BI report (Windows, Power BI Desktop): run `infra/snowflake/14
 key, open `powerbi/olist_sales.pbip`, set the parameter `SnowflakeServer` to your account, sign in with the key pair and refresh.
 Steps: [build guide](powerbi/BUILD_GUIDE.md). Measures: [metrics](docs/metrics.md). Checks: [validation.sql](powerbi/validation.sql).
 
+### Ask the data (AI layer)
+
+Ask a question in plain English and get an answer whose every number comes from a query that just ran. A writer agent plans the
+SQL, code checks it, a reviewer agent compares it with the question, Snowflake runs it, and both check the text before you see it.
+
+```mermaid
+flowchart LR
+    Q[Question] --> W[Writer: plan SQL] --> G{{Guard<br/>code}} --> R1[Reviewer: SQL] --> SF[(MARTS<br/>as REPORTER)]
+    SF --> D[Writer: draft] --> N{{Number and privacy<br/>check, code}} --> R2[Reviewer: answer] --> A[Answer + SQL<br/>+ table + chart]
+    G -. refused .-> W
+    R1 -. sent back .-> W
+    N -. wrong number .-> D
+    R2 -. sent back .-> D
+```
+
+Setup, once: make a key pair, run `infra/snowflake/15_ask_data_user.sql` in Snowsight with the public key, and fill in the AI block
+of `.env` (Anthropic key, `ASK_SNOWFLAKE_*`, Slack webhook). Then:
+
+```bash
+make dbt-parse                # writes the manifest that the agents read
+make ask                      # the app, on http://localhost:8501
+make ask-eval                 # 25 questions against hand-written SQL (paid, stops at $1)
+make airflow-up               # rebuild Airflow, so failures are explained and the digest is posted in Slack
+```
+
+Claude Desktop and Claude Code can ask the same questions through a local [MCP server](mcp_server/README.md).
+Why it is built this way: [decision 0009](docs/decisions/0009-ai-layer.md).
+
+### Power BI pages
+
 | Executive overview | Delivery performance | Seller scorecard |
 |---|---|---|
 | ![Executive overview: revenue, orders and delivery headline numbers, monthly revenue, top categories and states](docs/images/powerbi-executive-overview.png) | ![Delivery performance: on-time rate by month and state, review score of on-time and late orders](docs/images/powerbi-delivery-performance.png) | ![Seller scorecard: on-time rate against order count, and a table of sellers](docs/images/powerbi-seller-scorecard.png) |
@@ -172,6 +202,11 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 | `make airflow-up` / `make airflow-down` | Build and start Airflow on http://localhost:8080 / stop it |
 | `make airflow-parse` | Import every DAG and run the DAG tests in Docker |
 | `make qa` | Check the marts against RAW in Snowflake (after `make dbt-build`) |
+| `make ask` | Open the Ask-the-data app on http://localhost:8501 |
+| `make ask-eval` | Ask the 25 evaluation questions (paid; `ONLY="q01 q07"`) |
+| `make digest DATE=…` | Print the daily digest without posting it |
+| `make triage` | Explain the newest failure report without posting it |
+| `make mcp` | Run the MCP server by hand |
 | `make pbi-sync` | Copy the Power BI project from Windows (`PBI_DIR=`) into `powerbi/`, without its data |
 
 ## Repository layout
@@ -183,7 +218,9 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 | `infra/aws/`        | S3 bucket, IAM role for the storage integration |
 | `dbt/`              | dbt project: sources, staging, intermediate, snapshot, marts, partner views, tests, exposures |
 | `airflow/`          | Astro project: image, two DAGs, failure reports, DAG tests |
-| `apps/ask_data/`    | Streamlit app answering questions with Claude   |
+| `apps/ask_data/`    | Streamlit app answering questions with Claude: guard, agents, evaluation |
+| `apps/digest/`      | Daily "what changed" note for Slack |
+| `mcp_server/`       | The same guarded questions as a tool for Claude Desktop and Claude Code |
 | `agents/triage/`    | Agent that explains pipeline failures           |
 | `powerbi/`          | Power BI project (model and pages as text), build guide, validation SQL |
 | `docs/`             | Architecture, runbook, data contract, decisions |

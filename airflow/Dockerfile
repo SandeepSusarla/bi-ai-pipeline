@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/uv-cache \
         UV_LINK_MODE=copy \
         UV_DEFAULT_INDEX=https://pypi.org/simple \
         UV_PROJECT_ENVIRONMENT=/opt/pipeline-venv \
-    uv sync --locked --no-config --no-default-groups --group dbt \
+    uv sync --locked --no-config --no-default-groups --group dbt --group ai \
         --python /usr/local/bin/python --compile-bytecode
 
 # --- Stage 2: Airflow. This base image installs packages.txt and requirements.txt by itself. ---

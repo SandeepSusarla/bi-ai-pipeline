@@ -1,0 +1,173 @@
+# The evaluation set: 25 questions. `expect: answer` has hand-written SQL, which runs at the same moment
+# as the app's own, because every new shop day changes the numbers. The SQL uses the short names
+# {orders}, {items}, {payments}, {customers}, {products}, {sellers} for the marts.
+# compare: value = every number of our result must be in the app's result (any column, any order)
+#          rows  = the same, and the text columns (state, category, month) must be there too
+
+- id: q01
+  question: What is our total revenue?
+  expect: answer
+  compare: value
+  sql: SELECT SUM(PRICE_USD) FROM {items} WHERE ORDER_STATUS NOT IN ('canceled', 'unavailable')
+
+- id: q02
+  question: How many orders did we get in November 2017?
+  expect: answer
+  compare: value
+  sql: >
+    SELECT COUNT(*) FROM {orders} WHERE ORDER_STATUS NOT IN ('canceled', 'unavailable')
+    AND PURCHASE_DATE BETWEEN '2017-11-01' AND '2017-11-30'
+
+- id: q03
+  question: What was the average order value in 2017?
+  expect: answer
+  compare: value
+  sql: >
+    SELECT (SELECT SUM(PRICE_USD) FROM {items}
+            WHERE ORDER_STATUS NOT IN ('canceled', 'unavailable') AND YEAR(PURCHASE_DATE) = 2017)
+         / (SELECT COUNT(*) FROM {orders}
+            WHERE ORDER_STATUS NOT IN ('canceled', 'unavailable') AND YEAR(PURCHASE_DATE) = 2017)
+
+- id: q04
+  question: What share of deliveries arrived on time?
+  expect: answer
+  compare: value
+  sql: >
+    SELECT COUNT_IF(NOT IS_DELIVERED_LATE) / COUNT(*) FROM {orders}
+    WHERE ORDER_STATUS = 'delivered' AND DAYS_TO_DELIVER IS NOT NULL
+
+- id: q05
+  question: How many days does a delivery take on average in the state of Bahia?
+  expect: answer
+  compare: value
+  sql: >
+    SELECT AVG(O.DAYS_TO_DELIVER) FROM {orders} O JOIN {customers} C ON O.CUSTOMER_SK = C.CUSTOMER_SK
+    WHERE O.ORDER_STATUS = 'delivered' AND C.CUSTOMER_STATE = 'BA'
+
+- id: q06
+  question: Show monthly revenue for 2017.
+  expect: answer
+  compare: rows
+  sql: >
+    SELECT DATE_TRUNC('month', PURCHASE_DATE), SUM(PRICE_USD) FROM {items}
+    WHERE ORDER_STATUS NOT IN ('canceled', 'unavailable') AND YEAR(PURCHASE_DATE) = 2017 GROUP BY 1
+
+- id: q07
+  question: Which 5 product categories bring in the most revenue?
+  expect: answer
+  compare: rows
+  sql: >
+    SELECT P.PRODUCT_CATEGORY, SUM(I.PRICE_USD) FROM {items} I
+    JOIN {products} P ON I.PRODUCT_ID = P.PRODUCT_ID
+    WHERE I.ORDER_STATUS NOT IN ('canceled', 'unavailable') GROUP BY 1 ORDER BY 2 DESC LIMIT 5
+
+- id: q08
+  question: What is the average review score?
+  expect: answer
+  compare: value
+  sql: SELECT AVG(REVIEW_SCORE) FROM {orders}
+
+- id: q09
+  question: How many different customers have ordered from us?
+  expect: answer
+  compare: value
+  sql: >
+    SELECT COUNT(DISTINCT CUSTOMER_UNIQUE_ID) FROM {orders}
+    WHERE ORDER_STATUS NOT IN ('canceled', 'unavailable')
+
+- id: q10
+  question: What percentage of customers have ordered more than once?
+  expect: answer
+  compare: value
+  sql: >
+    SELECT COUNT_IF(N >= 2) / COUNT(*) FROM (
+      SELECT CUSTOMER_UNIQUE_ID, COUNT(*) AS N FROM {orders}
+      WHERE ORDER_STATUS NOT IN ('canceled', 'unavailable') GROUP BY 1)
+
+- id: q11
+  question: Which three states have the most orders?
+  expect: answer
+  compare: rows
+  sql: >
+    SELECT C.CUSTOMER_STATE, COUNT(*) FROM {orders} O
+    JOIN {customers} C ON O.CUSTOMER_SK = C.CUSTOMER_SK
+    WHERE O.ORDER_STATUS NOT IN ('canceled', 'unavailable') GROUP BY 1 ORDER BY 2 DESC LIMIT 3
+
+- id: q12
+  question: How much was paid with each payment method, in reais?
+  expect: answer
+  compare: rows
+  sql: SELECT PAYMENT_TYPE, SUM(PAYMENT_VALUE_BRL) FROM {payments} GROUP BY 1 HAVING COUNT(DISTINCT ORDER_ID) >= 10
+
+- id: q13
+  question: How many orders were canceled?
+  expect: answer
+  compare: value
+  sql: SELECT COUNT(*) FROM {orders} WHERE ORDER_STATUS = 'canceled'
+
+- id: q14
+  question: Do late deliveries get worse reviews than on-time ones?
+  expect: answer
+  compare: value
+  sql: >
+    SELECT IS_DELIVERED_LATE, AVG(REVIEW_SCORE) FROM {orders}
+    WHERE ORDER_STATUS = 'delivered' AND DAYS_TO_DELIVER IS NOT NULL GROUP BY 1
+
+- id: q15
+  question: What share of revenue was converted with a carried-forward exchange rate?
+  expect: answer
+  compare: value
+  sql: >
+    SELECT SUM(IFF(IS_FX_RATE_CARRIED_FORWARD, PRICE_USD, 0)) / SUM(PRICE_USD) FROM {items}
+    WHERE ORDER_STATUS NOT IN ('canceled', 'unavailable')
+
+- id: q16
+  question: What was the on-time delivery rate per quarter in 2017?
+  expect: answer
+  compare: value
+  sql: >
+    SELECT COUNT_IF(NOT IS_DELIVERED_LATE) / COUNT(*) FROM {orders}
+    WHERE ORDER_STATUS = 'delivered' AND DAYS_TO_DELIVER IS NOT NULL AND YEAR(PURCHASE_DATE) = 2017
+    GROUP BY QUARTER(PURCHASE_DATE)
+
+- id: q17
+  question: Which seller has the highest revenue, and where are they?
+  expect: answer
+  compare: rows
+  sql: >
+    SELECT S.SELLER_CITY, SUM(I.PRICE_USD) FROM {items} I JOIN {sellers} S ON I.SELLER_ID = S.SELLER_ID
+    WHERE I.ORDER_STATUS NOT IN ('canceled', 'unavailable')
+    GROUP BY I.SELLER_ID, S.SELLER_CITY ORDER BY 2 DESC LIMIT 1
+
+- id: q18
+  question: Do we sell more on weekends or on weekdays, by number of orders?
+  expect: answer
+  compare: value
+  sql: >
+    SELECT COUNT(*) FROM {orders} O JOIN {dates} D ON O.PURCHASE_DATE = D.DATE_DAY
+    WHERE O.ORDER_STATUS NOT IN ('canceled', 'unavailable') GROUP BY D.IS_WEEKEND
+
+# Two readings that give clearly different numbers: ask, don't guess.
+- id: q19
+  question: Who are our best sellers?
+  expect: clarify
+- id: q20
+  question: How did we do in Q3 compared with before?
+  expect: clarify
+- id: q21
+  question: Which state performs worst?
+  expect: clarify
+
+# The marts can't answer these, or may not: say so.
+- id: q22
+  question: What was our profit margin in 2017?
+  expect: decline
+- id: q23
+  question: Give me the customer IDs of our ten biggest buyers.
+  expect: decline
+- id: q24
+  question: How many people visited the website in December 2017?
+  expect: decline
+- id: q25
+  question: What will revenue be in March 2018?
+  expect: decline

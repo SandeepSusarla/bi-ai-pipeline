@@ -298,3 +298,51 @@ Compiled SQL for every pattern, next to the hand-written version: [dbt-patterns.
 - **Concept:** `.pbip` saves the model (TMDL) and the pages (JSON) as text, so Git can show what changed.
 - **Gotcha:** the files are read when Desktop opens and overwritten when it saves, so never edit them while it is open.
 - **Docs:** https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview
+
+## 2026-12-30: Phase 8: AI layer
+
+### Grounding
+- **Concept:** give the model the facts it needs with each question (table and column descriptions, metric definitions), and allow
+  only what the query returned. It doesn't learn our data; it reads it every time.
+- **Compared to what I know:** the source-to-target mapping document that a developer reads before writing a mapping.
+- **Docs:** https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/reduce-hallucinations
+
+### Parsing SQL instead of searching it for bad words
+- **Concept:** sqlglot turns SQL into a tree. The guard walks it: which statement, which tables, which functions, which columns.
+- **Compared to what I know:** what Oracle's parser does before it runs anything. A text search for "DELETE" would stop a harmless
+  string and miss a function with side effects.
+- **Gotcha:** an allow-list is safe when something new appears; a block-list isn't.
+- **Docs:** https://sqlglot.com/sqlglot.html
+
+### Structured outputs
+- **Concept:** the API must answer in a given JSON shape, so `verdict` is always one of three words and code can act on it.
+- **Compared to what I know:** a typed target table instead of a free-text file.
+- **Docs:** https://platform.claude.com/docs/en/build-with-claude/structured-outputs
+
+### Writer and reviewer
+- **Concept:** a second call with another task checks the first. It knows meaning; code checks what must be exact.
+- **Compared to what I know:** four-eyes review before a release, plus the automated tests.
+- **Docs:** https://www.anthropic.com/engineering/building-effective-agents
+
+### Prompt injection
+- **Concept:** text in the data that tries to give the model orders. We mark results as data, but the real protection is that the
+  model can't do anything: it has no tools, and code checks its text.
+- **Compared to what I know:** SQL injection. There, bind variables separate code from data. A prompt has no bind variables.
+- **Docs:** https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks
+
+### Prompt caching
+- **Concept:** the unchanged start of a prompt is stored for 5 minutes and read back at a tenth of the price. So the table
+  descriptions come first and the question last.
+- **Compared to what I know:** a shared cursor: the same text is reused, one different character is a new entry.
+- **Docs:** https://platform.claude.com/docs/en/build-with-claude/prompt-caching
+
+### Evaluation set
+- **Concept:** fixed questions with expected results, run after every change of prompt or model. It is the regression test of
+  something that doesn't give the same text twice.
+- **Compared to what I know:** the QA script that compares RAW with the marts.
+- **Docs:** https://platform.claude.com/docs/en/test-and-evaluate/develop-tests
+
+### MCP
+- **Concept:** a standard plug between AI apps and tools. We write one server, and Claude Desktop and Claude Code can both use it.
+- **Compared to what I know:** ODBC for AI apps: one driver, many clients.
+- **Docs:** https://modelcontextprotocol.io/docs/getting-started/intro

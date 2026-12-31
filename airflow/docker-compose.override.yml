@@ -13,6 +13,9 @@ x-airflow: &airflow
     POSTGRES_HOST: host.docker.internal
     # Same settings as .env, but with paths inside the container.
     SNOWFLAKE_PRIVATE_KEY_PATH: /opt/secrets/snowflake/${AIRFLOW_SNOWFLAKE_KEY_FILE:?Add it to .env, see .env.example}
+    # The daily digest reads the marts as ASKDATA_SVC. Its log can't go to the read-only mount.
+    ASK_SNOWFLAKE_PRIVATE_KEY_PATH: /opt/secrets/snowflake/${AIRFLOW_ASK_SNOWFLAKE_KEY_FILE:-}
+    ASK_STATE_DIR: /tmp/ask_data
     AWS_SHARED_CREDENTIALS_FILE: /opt/secrets/aws/credentials
     AWS_CONFIG_FILE: /opt/secrets/aws/config
     # The FileSensor's connection: paths start at /.
@@ -32,6 +35,9 @@ services:
       - ../dbt:/opt/pipeline/dbt:ro
       - ../data:/opt/pipeline/data:ro
       - ../tests/qa:/opt/pipeline/tests/qa:ro
+      - ../agents:/opt/pipeline/agents:ro
+      - ../apps:/opt/pipeline/apps:ro
+      - ../docs/metrics.md:/opt/pipeline/docs/metrics.md:ro
       - ../landing:/opt/pipeline/landing
       - ./failures:/opt/pipeline/failures
       - ${HOME}/.snowflake:/opt/secrets/snowflake:ro

@@ -15,6 +15,7 @@ EXPECTED_DIRS = [
     "airflow",
     "apps/ask_data",
     "agents/triage",
+    "mcp_server",
     "powerbi",
     "docs/decisions",
     "tests",
@@ -46,7 +47,7 @@ def test_doc_exists(doc: str) -> None:
 def test_env_example_has_no_real_secrets() -> None:
     """Every value in .env.example must be empty or an obvious placeholder."""
     allowed = {"", "change_me", "olist", "5432", "TRANSFORM_WH", "us-east-2"}
-    allowed |= {"PIPELINE_SVC", "LOADER", "default"}
+    allowed |= {"PIPELINE_SVC", "ASKDATA_SVC", "LOADER", "default"}
     for line in (ROOT / ".env.example").read_text().splitlines():
         if not line.strip() or line.startswith("#"):
             continue

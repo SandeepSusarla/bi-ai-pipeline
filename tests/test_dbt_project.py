@@ -6,41 +6,10 @@ prefixes, a description on every model and column, and tests on every model.
 """
 
 import json
-import os
-import subprocess
-from pathlib import Path
 
-import pytest
+from tests.conftest import OFFLINE_ENV
 
-DBT_DIR = Path(__file__).resolve().parent.parent / "dbt"
 PREFIXES = ("stg_", "int_", "fct_", "dim_")
-# Dummy profile values: parse never connects.
-OFFLINE_ENV = {
-    "SNOWFLAKE_ACCOUNT": "offline",
-    "SNOWFLAKE_USER": "offline",
-    "SNOWFLAKE_WAREHOUSE": "offline",
-    "SNOWFLAKE_PRIVATE_KEY_PATH": "/dev/null",
-    "PARTNER_HASH_SALT": "offline-dummy-salt-never-used-for-real-keys",
-    "DBT_SEND_ANONYMOUS_USAGE_STATS": "false",
-}
-
-
-def run_dbt(*args: str, target: Path) -> None:
-    subprocess.run(
-        ["dbt", *args, "--project-dir", str(DBT_DIR), "--profiles-dir", str(DBT_DIR)],
-        check=True,
-        capture_output=True,
-        env={**os.environ, **OFFLINE_ENV, "DBT_TARGET_PATH": str(target)},
-    )
-
-
-@pytest.fixture(scope="module")
-def manifest(tmp_path_factory) -> dict:
-    target = tmp_path_factory.mktemp("dbt_target")
-    if not (DBT_DIR / "dbt_packages" / "dbt_utils").exists():
-        run_dbt("deps", target=target)  # downloads dbt_utils from hub.getdbt.com
-    run_dbt("parse", "--no-partial-parse", target=target)
-    return json.loads((target / "manifest.json").read_text())
 
 
 def our_nodes(manifest: dict, resource_type: str) -> list[dict]:

@@ -58,7 +58,7 @@ def test_operating_rules(dagbag, dag_id):
     assert dag.catchup is False
     assert dag.max_active_runs == 1
     for task in dag.tasks:
-        assert task.retries == (0 if task.task_id == "qa" else 2), task.task_id
+        assert task.retries == (0 if task.task_id in ("qa", "daily_digest") else 2), task.task_id
         assert task.retry_delay == timedelta(minutes=2), task.task_id
         assert task.execution_timeout == timedelta(minutes=15), task.task_id
         assert task.has_on_failure_callback, task.task_id
@@ -117,7 +117,54 @@ def test_qa_waits_for_every_dbt_task_then_freshness_then_complete(daily):
     assert daily.get_task("complete_shop_day").upstream_task_ids == {"source_freshness"}
 
 
+def test_the_digest_is_last_so_it_cannot_block_the_next_day(daily):
+    digest = daily.get_task("daily_digest")
+    assert digest.upstream_task_ids == {"complete_shop_day"}
+    assert digest.downstream_task_ids == set()
+
+
+def test_failed_dbt_tests_are_kept_for_triage(tmp_path, monkeypatch, daily):
+    monkeypatch.setattr(failure_report, "DBT_RESULTS_DIR", tmp_path / "kept")
+    monkeypatch.setenv("PARTNER_HASH_SALT", "pepper-and-salt")
+    target = tmp_path / "target"
+    target.mkdir()
+    passed = {"unique_id": "test.a", "status": "pass", "failures": 0, "message": None}
+    failed = {
+        "unique_id": "test.b",
+        "status": "fail",
+        "failures": 3,
+        "message": "Got 3 results, pepper-and-salt",
+        "compiled_code": "SELECT 'pepper-and-salt'",
+    }
+    (target / "run_results.json").write_text(json.dumps({"results": [passed, failed]}))
+    ti = SimpleNamespace(dag_id="d", run_id="manual__1", task_id="dbt.x.test", try_number=1)
+
+    failure_report.keep_run_results(str(tmp_path), {"ti": ti})
+
+    kept = failure_report.dbt_results(ti)
+    assert kept == {
+        "results": [
+            {
+                "unique_id": "test.b",
+                "status": "fail",
+                "failures": 3,
+                "message": "Got 3 results, ***",
+            }
+        ]
+    }
+    dbt_tasks = [t for t in daily.tasks if t.task_id.startswith("dbt.")]
+    assert all(t.callback is failure_report.keep_run_results for t in dbt_tasks)
+
+
+def test_a_broken_triage_never_hides_the_failure(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(failure_report, "TRIAGE", ["/no/such/program"])
+    failure_report.start_triage(tmp_path / "report.json")
+    assert "Triage did not run" in capsys.readouterr().out
+
+
 def test_failure_report_has_the_log_and_no_secrets(tmp_path, monkeypatch):
+    started = []
+    monkeypatch.setattr(failure_report, "start_triage", started.append)
     monkeypatch.setattr(failure_report, "FAILURES_DIR", tmp_path / "failures")
     monkeypatch.setattr(failure_report, "LOGS_DIR", tmp_path / "logs")
     monkeypatch.setenv("POSTGRES_PASSWORD", "hunter22")
@@ -143,3 +190,4 @@ def test_failure_report_has_the_log_and_no_secrets(tmp_path, monkeypatch):
     assert report["error"] == "bad: ***"
     assert report["log_tail"] == ["connecting with *** ***", "boom"]
     assert (report["task_id"], report["attempt"]) == ("load_shop", 3)
+    assert [path.name for path in started] == [p.name for p in (tmp_path / "failures").iterdir()]
