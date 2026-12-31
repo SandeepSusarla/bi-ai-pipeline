@@ -1,0 +1,156 @@
+table _Measures
+	lineageTag: 19160fb1-fb20-4661-ae36-d3f3ebc25746
+
+	/// Item prices of valid orders in US dollars, without freight.
+	measure 'Revenue (USD)' =
+			CALCULATE (
+			    SUM ( fct_order_items[PRICE_USD] ),
+			    KEEPFILTERS ( NOT fct_order_items[ORDER_STATUS] IN { "canceled", "unavailable" } )
+			)
+		formatString: \$#,0;(\$#,0);\$#,0
+		displayFolder: Sales
+		lineageTag: ff6980d5-7889-42bf-8ef6-a94b9f2d4133
+
+	/// Number of valid orders.
+	measure Orders =
+			CALCULATE (
+			    COUNTROWS ( fct_orders ),
+			    KEEPFILTERS ( NOT fct_orders[ORDER_STATUS] IN { "canceled", "unavailable" } )
+			)
+		formatString: #,0
+		displayFolder: Sales
+		lineageTag: b0adab39-0467-4dfd-8a85-6c9912b6ae35
+
+	/// Revenue divided by orders.
+	measure 'Average order value (USD)' = DIVIDE ( [Revenue (USD)], [Orders] )
+		formatString: \$#,0.00;(\$#,0.00);\$#,0.00
+		displayFolder: Sales
+		lineageTag: cf72a9dc-82b6-4a49-af12-5cb8832f05e9
+
+	/// Different people with a valid order.
+	measure Customers =
+			CALCULATE (
+			    DISTINCTCOUNT ( fct_orders[CUSTOMER_UNIQUE_ID] ),
+			    KEEPFILTERS ( NOT fct_orders[ORDER_STATUS] IN { "canceled", "unavailable" } )
+			)
+		formatString: #,0
+		displayFolder: Customers
+		lineageTag: a8896364-25b8-4aa4-84af-633daa4caeeb
+
+	/// Share of customers with two or more valid orders in the selected period.
+	measure 'Repeat-customer rate' =
+			VAR RepeatCustomers =
+			    COUNTROWS ( FILTER ( VALUES ( fct_orders[CUSTOMER_UNIQUE_ID] ), [Orders] >= 2 ) )
+			RETURN
+			    DIVIDE ( RepeatCustomers, [Customers] )
+		formatString: 0.0%;-0.0%;0.0%
+		displayFolder: Customers
+		lineageTag: fa610f9d-1554-45e7-a12a-ae59eab29a05
+
+	/// Orders with status delivered and a delivery date.
+	measure 'Delivered orders' =
+			CALCULATE (
+			    COUNTROWS ( fct_orders ),
+			    KEEPFILTERS ( fct_orders[ORDER_STATUS] = "delivered" ),
+			    KEEPFILTERS ( NOT ISBLANK ( fct_orders[DAYS_TO_DELIVER] ) )
+			)
+		formatString: #,0
+		displayFolder: Delivery
+		lineageTag: f84e930b-f467-4734-9e2f-cf3c31a69959
+
+	/// Share of delivered orders that arrived on or before the promised date.
+	measure 'On-time delivery rate' =
+			DIVIDE (
+			    CALCULATE ( [Delivered orders], KEEPFILTERS ( fct_orders[IS_DELIVERED_LATE] = FALSE () ) ),
+			    [Delivered orders]
+			)
+		formatString: 0.0%;-0.0%;0.0%
+		displayFolder: Delivery
+		lineageTag: 0f902dec-43c2-4c86-ad8c-bea7e9c9f8bf
+
+	/// Average calendar days from purchase to delivery, for delivered orders.
+	measure 'Average delivery days' =
+			CALCULATE (
+			    AVERAGE ( fct_orders[DAYS_TO_DELIVER] ),
+			    KEEPFILTERS ( fct_orders[ORDER_STATUS] = "delivered" )
+			)
+		formatString: 0.0
+		displayFolder: Delivery
+		lineageTag: c565e0ec-9261-4fde-8b60-488a0c018fd5
+
+	/// Average score (1 to 5) of the latest review per order, any status.
+	measure 'Average review score' = AVERAGE ( fct_orders[REVIEW_SCORE] )
+		formatString: 0.00
+		displayFolder: Reviews
+		lineageTag: 69d6beff-4c45-46a9-9eef-5a0c5f4c09da
+
+	/// Valid orders with at least one item from the selected sellers.
+	measure 'Seller orders' =
+			CALCULATE (
+			    DISTINCTCOUNT ( fct_order_items[ORDER_ID] ),
+			    KEEPFILTERS ( NOT fct_order_items[ORDER_STATUS] IN { "canceled", "unavailable" } )
+			)
+		formatString: #,0
+		displayFolder: Sellers
+		lineageTag: 200dd125-3d9d-4280-8a75-b3b7174a3ca8
+
+	/// On-time delivery rate of the orders containing the selected sellers' items.
+	measure 'Seller on-time rate' =
+			CALCULATE (
+			    [On-time delivery rate],
+			    TREATAS ( VALUES ( fct_order_items[ORDER_ID] ), fct_orders[ORDER_ID] )
+			)
+		formatString: 0.0%;-0.0%;0.0%
+		displayFolder: Sellers
+		lineageTag: bf5e1160-fd24-47cf-865b-b667357b448b
+
+	/// Average review score of the orders containing the selected sellers' items.
+	measure 'Seller review score' =
+			CALCULATE (
+			    [Average review score],
+			    TREATAS ( VALUES ( fct_order_items[ORDER_ID] ), fct_orders[ORDER_ID] )
+			)
+		formatString: 0.00
+		displayFolder: Sellers
+		lineageTag: 7b734554-9923-4a86-afeb-fc63969da9af
+
+	/// Share of revenue converted with an earlier day's rate, because none was published on the purchase day.
+	measure 'Carried-forward FX share' =
+			DIVIDE (
+			    CALCULATE ( [Revenue (USD)], KEEPFILTERS ( fct_order_items[IS_FX_RATE_CARRIED_FORWARD] = TRUE () ) ),
+			    [Revenue (USD)]
+			)
+		formatString: 0.0%;-0.0%;0.0%
+		displayFolder: Data quality
+		lineageTag: d9fab33b-ecec-4790-9956-7aaa3b9315cb
+
+	/// Latest purchase date in the data, whatever is selected.
+	measure 'Data through' = CALCULATE ( MAX ( fct_orders[PURCHASE_DATE] ), REMOVEFILTERS () )
+		formatString: yyyy-mm-dd
+		displayFolder: Data quality
+		lineageTag: 3d596766-a7e9-476b-af5c-847df570b4a1
+
+	/// When dbt last built the marts in Snowflake.
+	measure 'Marts built (UTC)' = MAX ( refresh_info[MARTS_BUILT_AT_UTC] )
+		formatString: yyyy-mm-dd hh:nn
+		displayFolder: Data quality
+		lineageTag: e876b562-9507-43b5-aa8d-54951066a44e
+
+	/// When Power BI last imported the data.
+	measure 'Report refreshed (UTC)' = MAX ( refresh_info[REFRESHED_AT_UTC] )
+		formatString: yyyy-mm-dd hh:nn
+		displayFolder: Data quality
+		lineageTag: 34909a15-94c7-4e3d-98ed-f65767578c68
+
+	partition _Measures = m
+		mode: import
+		source =
+				let
+				    Source = Table.FromRows(Json.Document(Binary.Decompress(Binary.FromText("i44FAA==", BinaryEncoding.Base64), Compression.Deflate)), let _t = ((type nullable text) meta [Serialized.Text = true]) in type table [Column1 = _t]),
+				    #"Changed Type" = Table.TransformColumnTypes(Source,{{"Column1", type text}}),
+				    #"Removed Columns" = Table.RemoveColumns(#"Changed Type",{"Column1"})
+				in
+				    #"Removed Columns"
+
+	annotation PBI_ResultType = Table
+

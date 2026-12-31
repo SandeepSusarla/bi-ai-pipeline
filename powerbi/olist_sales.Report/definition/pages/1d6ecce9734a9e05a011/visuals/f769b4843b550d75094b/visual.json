@@ -1,0 +1,38 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.16.0/schema.json",
+  "name": "f769b4843b550d75094b",
+  "position": {
+    "x": 1591.9431648340028,
+    "y": 130,
+    "z": 5000,
+    "height": 150,
+    "width": 295,
+    "tabOrder": 2000
+  },
+  "visual": {
+    "visualType": "cardVisual",
+    "query": {
+      "queryState": {
+        "Data": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Repeat-customer rate"
+                }
+              },
+              "queryRef": "_Measures.Repeat-customer rate",
+              "nativeQueryRef": "Repeat-customer rate"
+            }
+          ]
+        }
+      }
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

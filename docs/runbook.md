@@ -64,6 +64,16 @@ How to operate and recover the platform.
 | What does the reader account cost? | in the reader account: `SHOW RESOURCE MONITORS;` (limit: 2 credits a month, billed to us) |
 | Change a policy | `ALTER ROW ACCESS POLICY ... SET BODY -> ...` as SYSADMIN. Script 10 doesn't replace an existing policy |
 
+## Power BI report
+| Task | How |
+|------|-----|
+| Refresh the data | open `C:\pbi\bi-ai-pipeline\olist_sales.pbip`, Home > Refresh, then Ctrl+S |
+| Check the numbers | clear every slicer and compare with `powerbi/validation.sql` in Snowsight |
+| Put a change in Git | save and close Power BI, then `make pbi-sync && make test` and commit |
+| Edit the project files by hand | only while Power BI is closed. It reads them when it opens and overwrites them when it saves |
+| Keep a copy with the data | File > Save as > `.pbix`. Git has no data, so this is what still works without Snowflake |
+| Rotate the key | new key pair, then the `ALTER USER` in `infra/snowflake/14`, then sign in again in Data source settings |
+
 ## Scheduled jobs
 | DAG | Schedule | What it does | Owner |
 |-----|----------|--------------|-------|
@@ -229,6 +239,20 @@ How to operate and recover the platform.
 
 ### `assert_partner_policies_attached` or `assert_partner_groups_have_10_orders_and_10_people` fails
 - **This is a privacy incident:** the views are already live. Stop sharing first (table above), then investigate.
+
+### Power BI: "We couldn't authenticate you with the credentials provided"
+- **Check first:** `LOGIN_HISTORY` for `POWERBI_SVC`. No rows: wrong server address, or the key could not be opened.
+  `JWT_TOKEN_INVALID`: the key doesn't match the user. Success: Power BI failed after signing in.
+- **Fix for the last case:** clear the saved permission in Data source settings and connect again with role `REPORTER`.
+
+### Power BI: a refresh succeeds but a value is blank
+- **Likely cause:** the query returned an error for that cell. The model stores it as blank (`refresh_info` did this when the
+  parameter `SnowflakeServer` was missing).
+- **Fix:** look at the query's preview in Power Query, fix the error, then refresh that table. A fixed query doesn't reload by itself.
+
+### Power BI: a change made in the project files disappears
+- **Likely cause:** Power BI was open and saved its own version over it. Refresh reloads data, not the files.
+- **Fix:** close every Power BI window, make the change again, then open the project.
 
 ### A setting works in one tool but is empty in another
 - **Likely cause:** the setting is in `.env` twice. `uv --env-file` and python-dotenv don't pick the same one.

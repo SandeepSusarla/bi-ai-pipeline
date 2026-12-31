@@ -1,0 +1,174 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.16.0/schema.json",
+  "name": "9773d6dbae44b307e53a",
+  "position": {
+    "x": 30,
+    "y": 1010,
+    "z": 8004,
+    "height": 65,
+    "width": 1860,
+    "tabOrder": 8004
+  },
+  "visual": {
+    "visualType": "cardVisual",
+    "query": {
+      "queryState": {
+        "Data": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Data through"
+                }
+              },
+              "queryRef": "_Measures.Data through",
+              "nativeQueryRef": "Data through"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Carried-forward FX share"
+                }
+              },
+              "queryRef": "_Measures.Carried-forward FX share",
+              "nativeQueryRef": "Carried-forward FX share"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Marts built (UTC)"
+                }
+              },
+              "queryRef": "_Measures.Marts built (UTC)",
+              "nativeQueryRef": "Marts built (UTC)"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Report refreshed (UTC)"
+                }
+              },
+              "queryRef": "_Measures.Report refreshed (UTC)",
+              "nativeQueryRef": "Report refreshed (UTC)"
+            }
+          ]
+        }
+      }
+    },
+    "objects": {
+      "value": [
+        {
+          "properties": {
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "14D"
+                }
+              }
+            }
+          },
+          "selector": {
+            "id": "default"
+          }
+        }
+      ],
+      "label": [
+        {
+          "properties": {
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "10D"
+                }
+              }
+            }
+          },
+          "selector": {
+            "id": "default"
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "7b7f041fb7e3de4370e3",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Measures"
+              }
+            },
+            "Property": "Data through"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "896093c5e8cee75da0db",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Measures"
+              }
+            },
+            "Property": "Carried-forward FX share"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "372033b65b3d32dc3a76",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Measures"
+              }
+            },
+            "Property": "Marts built (UTC)"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "d62b7353d4a393033447",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Measures"
+              }
+            },
+            "Property": "Report refreshed (UTC)"
+          }
+        },
+        "type": "Advanced"
+      }
+    ]
+  }
+}

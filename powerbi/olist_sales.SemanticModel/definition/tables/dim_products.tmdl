@@ -1,0 +1,38 @@
+table dim_products
+	lineageTag: d1e4d041-46d6-4c9c-98ef-9ecb38725b27
+
+	column PRODUCT_ID
+		dataType: string
+		isHidden
+		lineageTag: c744ec4b-ca53-4040-a793-674b7956979c
+		summarizeBy: none
+		sourceColumn: PRODUCT_ID
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Product category'
+		dataType: string
+		lineageTag: f629f5f1-3499-4ec7-ae19-145b8e4a1b8b
+		summarizeBy: none
+		sourceColumn: PRODUCT_CATEGORY
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_products = m
+		mode: import
+		source =
+				let
+				    Source = Snowflake.Databases(SnowflakeServer,"TRANSFORM_WH",[Implementation="2.0", CreateNavigationProperties=false, Role="REPORTER"]),
+				    ANALYTICS_Database = Source{[Name="ANALYTICS",Kind="Database"]}[Data],
+				    MARTS_Schema = ANALYTICS_Database{[Name="MARTS",Kind="Schema"]}[Data],
+				    DIM_PRODUCTS_Table = MARTS_Schema{[Name="DIM_PRODUCTS",Kind="Table"]}[Data],
+				    #"Removed Other Columns" = Table.SelectColumns(DIM_PRODUCTS_Table,{"PRODUCT_ID", "PRODUCT_CATEGORY"})
+				in
+				    #"Removed Other Columns"
+
+	annotation PBI_NavigationStepName = Navigation
+
+	annotation PBI_ResultType = Table
+

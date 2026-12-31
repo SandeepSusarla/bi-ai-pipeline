@@ -123,6 +123,14 @@ result with its comment), `12` (the share and a reader account), then `13` insid
 [data contract](docs/data-contract.md#published-sharepartner-delivery-performance-for-the-logistics-partner).
 Why: [decision 0007](docs/decisions/0007-partner-data-privacy.md).
 
+To open the Power BI report (Windows, Power BI Desktop): run `infra/snowflake/14_powerbi_user.sql` in Snowsight with your public
+key, open `powerbi/olist_sales.pbip`, set the parameter `SnowflakeServer` to your account, sign in with the key pair and refresh.
+Steps: [build guide](powerbi/BUILD_GUIDE.md). Measures: [metrics](docs/metrics.md). Checks: [validation.sql](powerbi/validation.sql).
+
+| Executive overview | Delivery performance | Seller scorecard |
+|---|---|---|
+| ![Executive overview: revenue, orders and delivery headline numbers, monthly revenue, top categories and states](docs/images/powerbi-executive-overview.png) | ![Delivery performance: on-time rate by month and state, review score of on-time and late orders](docs/images/powerbi-delivery-performance.png) | ![Seller scorecard: on-time rate against order count, and a table of sellers](docs/images/powerbi-seller-scorecard.png) |
+
 How the models work, with the SQL they compile to: [docs/dbt-patterns.md](docs/dbt-patterns.md).
 
 ## Sources
@@ -164,6 +172,7 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 | `make airflow-up` / `make airflow-down` | Build and start Airflow on http://localhost:8080 / stop it |
 | `make airflow-parse` | Import every DAG and run the DAG tests in Docker |
 | `make qa` | Check the marts against RAW in Snowflake (after `make dbt-build`) |
+| `make pbi-sync` | Copy the Power BI project from Windows (`PBI_DIR=`) into `powerbi/`, without its data |
 
 ## Repository layout
 
@@ -176,7 +185,7 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 | `airflow/`          | Astro project: image, two DAGs, failure reports, DAG tests |
 | `apps/ask_data/`    | Streamlit app answering questions with Claude   |
 | `agents/triage/`    | Agent that explains pipeline failures           |
-| `powerbi/`          | Power BI report files                           |
+| `powerbi/`          | Power BI project (model and pages as text), build guide, validation SQL |
 | `docs/`             | Architecture, runbook, data contract, decisions |
 | `tests/`            | pytest suite                                    |
 
@@ -189,7 +198,7 @@ Why a replay: [decision 0002](docs/decisions/0002-replay-simulated-oltp.md). Pro
 - [x] Phase 4: dbt models and tests
 - [x] Phase 5: Airflow orchestration
 - [x] Phase 6: SHARE partner product
-- [ ] Phase 7: Power BI
+- [x] Phase 7: Power BI
 - [ ] Phase 8: Ask-Data Streamlit app
 - [ ] Phase 9: Triage agent
 

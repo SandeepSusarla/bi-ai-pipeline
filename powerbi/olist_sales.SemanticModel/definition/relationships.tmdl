@@ -1,0 +1,32 @@
+relationship f088afc1-83ad-9553-77ce-7a3a6636d049
+	fromColumn: fct_order_items.PRODUCT_ID
+	toColumn: dim_products.PRODUCT_ID
+
+relationship 30b2a1aa-7e5e-1400-4310-7a2c03c83b30
+	fromColumn: fct_order_items.SELLER_ID
+	toColumn: dim_sellers.Seller
+
+relationship 82493e1b-e6da-316d-7fb8-fb99182194d0
+	fromColumn: fct_order_items.PURCHASE_DATE
+	toColumn: dim_date.Date
+
+relationship 1ab7fc0a-18a9-29a0-0e72-ab406ef6b21b
+	fromColumn: fct_order_items.CUSTOMER_SK
+	toColumn: dim_customers.CUSTOMER_SK
+
+relationship cdc2b71e-0f2c-a366-2691-d259a0eca366
+	fromColumn: fct_order_items.CUSTOMER_UNIQUE_ID
+	toColumn: dim_customers_current.CUSTOMER_UNIQUE_ID
+
+relationship c1d27a69-9b45-7fc9-f6c4-ee27744f094b
+	fromColumn: fct_orders.PURCHASE_DATE
+	toColumn: dim_date.Date
+
+relationship 03cee687-b6e6-c7e8-4db7-6695123ffd2c
+	fromColumn: fct_orders.CUSTOMER_SK
+	toColumn: dim_customers.CUSTOMER_SK
+
+relationship 6bbee9f0-f82c-84a3-d9af-b91da40c62cb
+	fromColumn: fct_orders.CUSTOMER_UNIQUE_ID
+	toColumn: dim_customers_current.CUSTOMER_UNIQUE_ID
+

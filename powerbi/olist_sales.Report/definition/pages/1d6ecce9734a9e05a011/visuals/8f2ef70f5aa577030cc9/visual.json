@@ -1,0 +1,59 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.16.0/schema.json",
+  "name": "8f2ef70f5aa577030cc9",
+  "position": {
+    "x": 656,
+    "y": 130,
+    "z": 0,
+    "height": 150,
+    "width": 295,
+    "tabOrder": 8000
+  },
+  "visual": {
+    "visualType": "cardVisual",
+    "query": {
+      "queryState": {
+        "Data": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "_Measures"
+                    }
+                  },
+                  "Property": "Average order value (USD)"
+                }
+              },
+              "queryRef": "_Measures.Average order value (USD)",
+              "nativeQueryRef": "Average order value (USD)"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "isDefaultSort": true
+      }
+    },
+    "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "4a8fbb80c7bd54eb3ac9",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Measures"
+              }
+            },
+            "Property": "Average order value (USD)"
+          }
+        },
+        "type": "Advanced"
+      }
+    ]
+  }
+}

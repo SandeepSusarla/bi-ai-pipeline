@@ -1,4 +1,4 @@
-.PHONY: help install up down test lint load-pg reset-pg replay fx profile review-history upload-s3 load-raw load-shop load-fx tf-plan dbt-deps dbt-parse dbt-lint dbt-build dbt-snapshot dbt-freshness dbt-docs qa airflow-prepare airflow-up airflow-down airflow-parse
+.PHONY: help install up down test lint load-pg reset-pg replay fx profile review-history upload-s3 load-raw load-shop load-fx tf-plan dbt-deps dbt-parse dbt-lint dbt-build dbt-snapshot dbt-freshness dbt-docs qa airflow-prepare airflow-up airflow-down airflow-parse pbi-sync
 
 help:  ## Show available commands
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -107,3 +107,11 @@ airflow-down:  ## Stop Airflow (run history stays in its database)
 airflow-parse: airflow-prepare  ## Import every DAG and run the DAG tests in Docker (no Snowflake, no .env)
 	$(ASTRO) parse
 	$(ASTRO) pytest
+
+# Where Power BI Desktop saves the project on Windows, as WSL sees it.
+PBI_DIR ?= /mnt/c/pbi/bi-ai-pipeline
+
+pbi-sync:  ## Copy the Power BI project from Windows into powerbi/, without its data or our account address
+	@test -d "$(PBI_DIR)/olist_sales.SemanticModel" || (echo "No olist_sales project in $(PBI_DIR): save it there as .pbip" && exit 1)
+	rsync -rt --delete --exclude='.pbi/' --exclude='DAXQueries/' --exclude='TMDLScripts/' "$(PBI_DIR)/olist_sales.SemanticModel" "$(PBI_DIR)/olist_sales.Report" "$(PBI_DIR)/olist_sales.pbip" powerbi/
+	find powerbi/olist_sales.* -type f \( -name '*.tmdl' -o -name '*.json' \) -exec sed -i -E 's/[A-Za-z0-9_.-]+\.snowflakecomputing\.com/<account>.snowflakecomputing.com/g' {} +

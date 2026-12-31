@@ -1,0 +1,127 @@
+table dim_date
+	lineageTag: 1afbda0d-2783-4ca4-95b6-157f2571cc40
+	dataCategory: Time
+
+	column Date
+		dataType: dateTime
+		isKey
+		formatString: Long Date
+		lineageTag: 8e5943fd-fa0f-4bce-9aaf-733be676b3f0
+		summarizeBy: none
+		sourceColumn: DATE_DAY
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column Year
+		dataType: double
+		lineageTag: 016c4b89-9718-4172-8e26-6f4d32d921bd
+		summarizeBy: none
+		sourceColumn: Year
+
+		annotation SummarizationSetBy = User
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column Quarter
+		dataType: double
+		lineageTag: 348952ed-89cb-4394-812b-cb11d19c5405
+		summarizeBy: none
+		sourceColumn: QUARTER_NUMBER
+
+		annotation SummarizationSetBy = User
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column MONTH_NUMBER
+		dataType: double
+		isHidden
+		lineageTag: d9933b1e-bd33-43f8-ba26-18fc6f55996b
+		summarizeBy: none
+		sourceColumn: MONTH_NUMBER
+
+		changedProperty = SortByColumn
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = User
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column 'Month name'
+		dataType: string
+		lineageTag: 47134f8d-1fc6-4a98-a8ca-9ef5e03b09e5
+		summarizeBy: none
+		sourceColumn: MONTH_NAME
+		sortByColumn: MONTH_NUMBER
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column Month
+		dataType: dateTime
+		formatString: mmm yyyy
+		lineageTag: d124f174-3d45-40bc-977b-5abda4f5598e
+		summarizeBy: none
+		sourceColumn: MONTH_START_DATE
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+		annotation PBI_FormatHint = {"isCustom":true}
+
+	column ISO_DAY_OF_WEEK
+		dataType: double
+		isHidden
+		lineageTag: 34eff10a-dff7-43f3-8cf6-0d5fe90ef527
+		summarizeBy: none
+		sourceColumn: ISO_DAY_OF_WEEK
+
+		changedProperty = SortByColumn
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = User
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column 'Is weekend'
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 77975900-f1a2-43f2-acc7-9cac31218bc1
+		summarizeBy: none
+		sourceColumn: IS_WEEKEND
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Day name'
+		dataType: string
+		lineageTag: ff73c552-d1e5-486b-9fdc-264171ff6897
+		summarizeBy: none
+		sourceColumn: DAY_NAME
+		sortByColumn: ISO_DAY_OF_WEEK
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_date = m
+		mode: import
+		source =
+				let
+				    Source = Snowflake.Databases(SnowflakeServer,"TRANSFORM_WH",[Implementation="2.0", CreateNavigationProperties=false, Role="REPORTER"]),
+				    ANALYTICS_Database = Source{[Name="ANALYTICS",Kind="Database"]}[Data],
+				    MARTS_Schema = ANALYTICS_Database{[Name="MARTS",Kind="Schema"]}[Data],
+				    DIM_DATE_Table = MARTS_Schema{[Name="DIM_DATE",Kind="Table"]}[Data],
+				    #"Removed Other Columns" = Table.SelectColumns(DIM_DATE_Table,{"DATE_DAY", "YEAR_NUMBER", "QUARTER_NUMBER", "MONTH_NUMBER", "MONTH_NAME", "MONTH_START_DATE", "ISO_DAY_OF_WEEK", "DAY_NAME", "IS_WEEKEND"}),
+				    #"Renamed Columns" = Table.RenameColumns(#"Removed Other Columns",{{"YEAR_NUMBER", "Year"}})
+				in
+				    #"Renamed Columns"
+
+	annotation PBI_NavigationStepName = Navigation
+
+	annotation PBI_ResultType = Table
+

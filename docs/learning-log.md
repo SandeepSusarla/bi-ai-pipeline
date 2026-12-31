@@ -272,3 +272,29 @@ Compiled SQL for every pattern, next to the hand-written version: [dbt-patterns.
 - **Concept:** publish a group only if it has at least k members, so no row points to one person.
 - **Gotcha:** every view of the same data must follow the rule, or one can be used to rebuild what the other hides.
 - **Docs:** https://en.wikipedia.org/wiki/K-anonymity
+
+## 2026-12-30: Phase 7: Power BI
+
+### Import mode and the semantic model
+- **Concept:** Import copies the tables into Power BI's compressed column store; DirectQuery sends SQL for every click. The semantic
+  model is the tables, relationships and measures that every page shares.
+- **Compared to what I know:** a truncate-and-load into a reporting mart, with the refresh as the session run.
+- **Docs:** https://learn.microsoft.com/en-us/power-bi/connect-data/service-dataset-modes-understand
+
+### Relationships and the SCD2 dimension
+- **Concept:** filters flow from the one side to the many side. dbt did the date-range join and stored `customer_sk`, so a plain
+  relationship gives the address at order time. A second table with current rows gives the address today.
+- **Gotcha:** Auto date/time adds a hidden date table per date column. Switch it off when you have your own.
+- **Docs:** https://learn.microsoft.com/en-us/power-bi/guidance/star-schema
+
+### Measures and filter context
+- **Concept:** a measure is an aggregate evaluated for whatever is selected. `CALCULATE` changes the filters, `KEEPFILTERS` adds to them,
+  `TREATAS` applies one table's values as a filter on another.
+- **Compared to what I know:** a saved `SELECT SUM(...)` whose WHERE and GROUP BY come from the chart.
+- **Gotcha:** in DAX, `BLANK() = FALSE()` is true. In SQL, `NULL = FALSE` is never true. Without a check, undelivered orders look on time.
+- **Docs:** https://learn.microsoft.com/en-us/dax/calculate-function-dax
+
+### Power BI Projects
+- **Concept:** `.pbip` saves the model (TMDL) and the pages (JSON) as text, so Git can show what changed.
+- **Gotcha:** the files are read when Desktop opens and overwritten when it saves, so never edit them while it is open.
+- **Docs:** https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview

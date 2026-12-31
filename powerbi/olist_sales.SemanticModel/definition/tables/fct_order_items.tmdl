@@ -1,0 +1,128 @@
+table fct_order_items
+	isHidden
+	lineageTag: a2df4fa8-b1d0-4fc9-ae20-03ee7ac1f64f
+
+	column ORDER_ID
+		dataType: string
+		isHidden
+		lineageTag: 84faa988-b71e-4572-8c1b-30238cdd52f5
+		summarizeBy: none
+		sourceColumn: ORDER_ID
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column PRODUCT_ID
+		dataType: string
+		isHidden
+		lineageTag: d765139d-0e3f-43b0-903f-6ce3c3ab5c23
+		summarizeBy: none
+		sourceColumn: PRODUCT_ID
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column SELLER_ID
+		dataType: string
+		isHidden
+		lineageTag: e3451ebd-a562-44cc-8524-78096a51f804
+		summarizeBy: none
+		sourceColumn: SELLER_ID
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column CUSTOMER_UNIQUE_ID
+		dataType: string
+		isHidden
+		lineageTag: d831d3ca-2045-4183-b088-d5ebe9221381
+		summarizeBy: none
+		sourceColumn: CUSTOMER_UNIQUE_ID
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column CUSTOMER_SK
+		dataType: string
+		isHidden
+		lineageTag: 366bd2dd-3672-45ab-ba56-5ed3a1652e03
+		summarizeBy: none
+		sourceColumn: CUSTOMER_SK
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column PURCHASE_DATE
+		dataType: dateTime
+		isHidden
+		formatString: Long Date
+		lineageTag: 47f7b437-0cdb-4898-b46d-4543a1287e17
+		summarizeBy: none
+		sourceColumn: PURCHASE_DATE
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column ORDER_STATUS
+		dataType: string
+		isHidden
+		lineageTag: 48684665-2dde-4f8b-baf1-6be8e11c5bb5
+		summarizeBy: none
+		sourceColumn: ORDER_STATUS
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column IS_FX_RATE_CARRIED_FORWARD
+		dataType: boolean
+		isHidden
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 4feb99a9-dbe0-4d2e-bd90-6c540f8cf642
+		summarizeBy: none
+		sourceColumn: IS_FX_RATE_CARRIED_FORWARD
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+	column PRICE_USD
+		dataType: decimal
+		isHidden
+		lineageTag: 9b8c2578-b6f1-42d9-ab07-27f35676ec70
+		summarizeBy: sum
+		sourceColumn: PRICE_USD
+
+		changedProperty = IsHidden
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	partition fct_order_items = m
+		mode: import
+		source =
+				let
+				    Source = Snowflake.Databases(SnowflakeServer,"TRANSFORM_WH",[Implementation="2.0", CreateNavigationProperties=false, Role="REPORTER"]),
+				    ANALYTICS_Database = Source{[Name="ANALYTICS",Kind="Database"]}[Data],
+				    MARTS_Schema = ANALYTICS_Database{[Name="MARTS",Kind="Schema"]}[Data],
+				    FCT_ORDER_ITEMS_Table = MARTS_Schema{[Name="FCT_ORDER_ITEMS",Kind="Table"]}[Data],
+				    #"Removed Other Columns" = Table.SelectColumns(FCT_ORDER_ITEMS_Table,{"ORDER_ID", "PRODUCT_ID", "SELLER_ID", "CUSTOMER_UNIQUE_ID", "CUSTOMER_SK", "PURCHASE_DATE", "ORDER_STATUS", "IS_FX_RATE_CARRIED_FORWARD", "PRICE_USD"}),
+				    #"Changed Type" = Table.TransformColumnTypes(#"Removed Other Columns",{{"PRICE_USD", Currency.Type}})
+				in
+				    #"Changed Type"
+
+	changedProperty = IsHidden
+
+	annotation PBI_NavigationStepName = Navigation
+
+	annotation PBI_ResultType = Table
+

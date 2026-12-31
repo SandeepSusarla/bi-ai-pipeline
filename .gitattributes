@@ -1,0 +1,3 @@
+# Power BI Desktop writes Windows line endings. Git stores LF and gives CRLF back on checkout.
+powerbi/olist_sales.*/** text=auto eol=crlf
+powerbi/olist_sales.pbip text eol=crlf
